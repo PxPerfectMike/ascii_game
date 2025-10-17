@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pip install:*)",
+      "Bash(python -m pip install:*)",
+      "Bash(python:*)",
+      "Bash(timeout 2 python -c \"print(''Game launched'')\")",
+      "Bash(git init:*)",
+      "Bash(git add:*)",
+      "Bash(git commit -m \"$(cat <<''EOF''\nAdd fog of war system with line of sight\n\nImplemented a complete fog of war system to enhance gameplay:\n- Added visibility tracking (explored and visible states) to Room class\n- Implemented Bresenham''s line algorithm for line of sight calculations\n- Updated rendering to show three visibility states:\n  * Unexplored tiles: pure black\n  * Explored but not visible: dimmed colors (33-50% brightness)\n  * Currently visible: full color\n- Monsters, treasures, potions, and exits only shown when visible\n- 10 tile vision radius with wall-blocking line of sight\n- Creates tension and exploration-driven gameplay\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nEOF\n)\")"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
