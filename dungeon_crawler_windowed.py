@@ -1299,6 +1299,8 @@ class Game:
                 self.message = "You escaped!"
                 self.message_timer = 120
                 self.combat_mode = False
+                # Enemy will stop chasing if player gets out of range
+                # (handled by Monster.update() which checks give_up_distance)
             else:
                 enemy_damage = random.randint(enemy.attack - 2, enemy.attack + 2)
                 actual_damage = self.player.take_damage(enemy_damage)
