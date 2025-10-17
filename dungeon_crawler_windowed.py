@@ -486,11 +486,9 @@ class Room:
             )
 
         # Add monsters in rooms (more of them)
-        # Room 1 is safe - no monsters!
-        if self.room_number > 1:
-            num_monsters = random.randint(8, 15)
-            for _ in range(num_monsters):
-                self.add_random_item('monster', self.room_number)
+        num_monsters = random.randint(8, 15)
+        for _ in range(num_monsters):
+            self.add_random_item('monster', self.room_number)
 
         # Add treasure
         num_treasure = random.randint(5, 10)
@@ -763,6 +761,17 @@ class Game:
             # Fallback if no rooms generated
             self.player.x = 2
             self.player.y = self.current_room.height // 2
+
+        # Clear enemies near player start position (safe zone)
+        safe_radius = 10  # Manhattan distance
+        monsters_to_remove = []
+        for monster_data in self.current_room.monsters:
+            distance = abs(monster_data['x'] - self.player.x) + abs(monster_data['y'] - self.player.y)
+            if distance <= safe_radius:
+                monsters_to_remove.append(monster_data)
+
+        for monster in monsters_to_remove:
+            self.current_room.monsters.remove(monster)
 
         # Initialize monster instances with home positions
         for monster_data in self.current_room.monsters:
