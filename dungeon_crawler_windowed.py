@@ -1233,7 +1233,7 @@ class Game:
             self.start_combat(monster_pos)
             return
 
-        # Check for treasure
+        # Check for treasure (pick up without stopping)
         treasure = self.current_room.get_treasure_at(new_x, new_y)
         if treasure:
             gold = random.randint(10, 50)
@@ -1241,16 +1241,14 @@ class Game:
             self.current_room.remove_treasure(treasure)
             self.message = f"Found {gold} gold!"
             self.message_timer = 120
-            return
 
-        # Check for potions
+        # Check for potions (pick up without stopping)
         potion = self.current_room.get_potion_at(new_x, new_y)
         if potion:
             self.player.potions += 1
             self.current_room.remove_potion(potion)
             self.message = "Found a health potion!"
             self.message_timer = 120
-            return
 
         # Normal movement
         if self.current_room.is_walkable(new_x, new_y):
