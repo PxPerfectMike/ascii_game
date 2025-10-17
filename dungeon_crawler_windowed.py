@@ -209,19 +209,64 @@ SPRITE_COLORS = {
     ]
 }
 
+class Item:
+    """Represents an equipment item"""
+    def __init__(self, name, item_type, attack_bonus=0, defense_bonus=0, hp_bonus=0):
+        self.name = name
+        self.type = item_type  # 'helmet', 'shoulders', 'chest', 'gloves', 'legs', 'boots', 'weapon', 'shield'
+        self.attack_bonus = attack_bonus
+        self.defense_bonus = defense_bonus
+        self.hp_bonus = hp_bonus
+
+    def get_description(self):
+        """Returns a description of the item's stats"""
+        parts = []
+        if self.attack_bonus > 0:
+            parts.append(f"+{self.attack_bonus} ATK")
+        if self.defense_bonus > 0:
+            parts.append(f"+{self.defense_bonus} DEF")
+        if self.hp_bonus > 0:
+            parts.append(f"+{self.hp_bonus} HP")
+        return ', '.join(parts) if parts else "No bonuses"
+
 class Player:
     def __init__(self):
         self.x = 0
         self.y = 0
+        self.base_hp = 100
         self.hp = 100
         self.max_hp = 100
+        self.base_attack = 10
         self.attack = 10
+        self.base_defense = 5
         self.defense = 5
         self.gold = 0
         self.level = 1
         self.exp = 0
         self.exp_to_level = 100
         self.potions = 3
+
+        # Equipment slots
+        self.equipment = {
+            'helmet': None,
+            'shoulders': None,
+            'chest': None,
+            'gloves': None,
+            'legs': None,
+            'boots': None,
+            'weapon': None,
+            'shield': None
+        }
+
+        # Inventory (backpack)
+        self.inventory = []
+        self.max_inventory_size = 20
+
+        # Give player some starting equipment
+        starter_weapon = Item("Rusty Dagger", "weapon", attack_bonus=3, defense_bonus=0, hp_bonus=0)
+        starter_armor = Item("Worn Shirt", "chest", attack_bonus=0, defense_bonus=2, hp_bonus=5)
+        self.inventory.append(starter_weapon)
+        self.inventory.append(starter_armor)
 
     def take_damage(self, damage):
         actual_damage = max(1, damage - self.defense)
@@ -242,11 +287,127 @@ class Player:
         self.level += 1
         self.exp = 0
         self.exp_to_level = int(self.exp_to_level * 1.5)
-        self.max_hp += 20
-        self.hp = self.max_hp
-        self.attack += 5
-        self.defense += 2
+        self.base_hp += 20
+        self.base_attack += 5
+        self.base_defense += 2
+        self.recalculate_stats()
+        self.hp = self.max_hp  # Heal to full on level up
         return True
+
+    def recalculate_stats(self):
+        """Recalculate stats based on equipment"""
+        # Start with base stats
+        total_attack = self.base_attack
+        total_defense = self.base_defense
+        total_hp_bonus = 0
+
+        # Add equipment bonuses
+        for slot, item in self.equipment.items():
+            if item:
+                total_attack += item.attack_bonus
+                total_defense += item.defense_bonus
+                total_hp_bonus += item.hp_bonus
+
+        # Update current stats
+        self.attack = total_attack
+        self.defense = total_defense
+        old_max_hp = self.max_hp
+        self.max_hp = self.base_hp + total_hp_bonus
+
+        # Adjust current HP proportionally if max HP changed
+        if old_max_hp > 0:
+            hp_ratio = self.hp / old_max_hp
+            self.hp = int(self.max_hp * hp_ratio)
+        else:
+            self.hp = self.max_hp
+
+    def equip_item(self, item):
+        """Equip an item from inventory"""
+        if item.type not in self.equipment:
+            return False
+
+        # Unequip current item in that slot if any
+        old_item = self.equipment[item.type]
+        if old_item:
+            self.inventory.append(old_item)
+
+        # Remove from inventory and equip
+        if item in self.inventory:
+            self.inventory.remove(item)
+
+        self.equipment[item.type] = item
+        self.recalculate_stats()
+        return True
+
+    def unequip_item(self, slot):
+        """Unequip an item and put it in inventory"""
+        if slot not in self.equipment or not self.equipment[slot]:
+            return False
+
+        if len(self.inventory) >= self.max_inventory_size:
+            return False  # Inventory full
+
+        item = self.equipment[slot]
+        self.equipment[slot] = None
+        self.inventory.append(item)
+        self.recalculate_stats()
+        return True
+
+    def add_to_inventory(self, item):
+        """Add an item to inventory"""
+        if len(self.inventory) < self.max_inventory_size:
+            self.inventory.append(item)
+            return True
+        return False
+
+# Loot generation system
+EQUIPMENT_PREFIXES = ['Rusty', 'Worn', 'Sturdy', 'Fine', 'Superior', 'Exceptional', 'Legendary']
+EQUIPMENT_TYPES = {
+    'helmet': ['Cap', 'Helmet', 'Helm', 'Crown'],
+    'shoulders': ['Pads', 'Pauldrons', 'Spaulders', 'Mantle'],
+    'chest': ['Shirt', 'Vest', 'Armor', 'Plate'],
+    'gloves': ['Gloves', 'Gauntlets', 'Handguards', 'Grips'],
+    'legs': ['Pants', 'Greaves', 'Leggings', 'Cuisses'],
+    'boots': ['Shoes', 'Boots', 'Sabatons', 'Treads'],
+    'weapon': ['Dagger', 'Sword', 'Axe', 'Mace', 'Greatsword'],
+    'shield': ['Buckler', 'Shield', 'Tower Shield', 'Aegis']
+}
+
+def generate_loot_item(room_level, enemy_tier):
+    """Generate a random equipment item based on room level and enemy tier"""
+    # Determine quality based on room level and tier
+    tier_multiplier = {'tier1': 1.0, 'tier2': 1.5, 'tier3': 2.0, 'tier4': 3.0}.get(enemy_tier, 1.0)
+    quality = min(6, int((room_level * tier_multiplier) / 3))  # 0-6 for prefix index
+
+    # Random equipment slot
+    slot = random.choice(list(EQUIPMENT_TYPES.keys()))
+    base_name = random.choice(EQUIPMENT_TYPES[slot])
+    prefix = EQUIPMENT_PREFIXES[quality]
+    item_name = f"{prefix} {base_name}"
+
+    # Calculate stats based on quality and slot
+    if slot == 'weapon':
+        attack_bonus = random.randint(2 + quality * 2, 4 + quality * 3)
+        defense_bonus = 0
+        hp_bonus = 0
+    elif slot == 'shield':
+        attack_bonus = 0
+        defense_bonus = random.randint(2 + quality * 2, 4 + quality * 3)
+        hp_bonus = random.randint(5 + quality * 3, 10 + quality * 5)
+    elif slot == 'chest':
+        attack_bonus = 0
+        defense_bonus = random.randint(3 + quality * 2, 5 + quality * 3)
+        hp_bonus = random.randint(10 + quality * 5, 15 + quality * 7)
+    elif slot in ['helmet', 'shoulders', 'legs', 'boots']:
+        attack_bonus = 0
+        defense_bonus = random.randint(1 + quality, 3 + quality * 2)
+        hp_bonus = random.randint(3 + quality * 2, 8 + quality * 4)
+    else:  # gloves
+        attack_bonus = random.randint(1 + quality, 2 + quality * 2)
+        defense_bonus = random.randint(1 + quality, 2 + quality * 2)
+        hp_bonus = random.randint(2 + quality, 5 + quality * 3)
+
+    return Item(item_name, slot, attack_bonus, defense_bonus, hp_bonus)
 
 # Enemy tier definitions with balanced stats
 ENEMY_TIERS = {
@@ -293,11 +454,13 @@ class Monster:
         self.awareness_timer = 0  # Frames until enemy starts pursuing
         self.awareness_delay = 60  # 1 second at 60 FPS
 
-        # Find stats from tier definitions
+        # Find stats from tier definitions and store tier
         stats = None
-        for tier_data in ENEMY_TIERS.values():
+        self.tier = 'tier1'  # Default tier
+        for tier_name, tier_data in ENEMY_TIERS.items():
             if monster_type in tier_data:
                 stats = tier_data[monster_type]
+                self.tier = tier_name
                 break
 
         if not stats:
@@ -750,6 +913,12 @@ class Game:
         self.move_timer = 0
         self.keys_held = set()
 
+        # Inventory system
+        self.inventory_mode = False
+        self.selected_slot = 'helmet'  # Currently selected equipment slot
+        self.selected_inventory_index = 0  # Currently selected inventory item
+        self.viewing_equipment = True  # True = viewing equipment slots, False = viewing inventory
+
     def new_room(self):
         self.current_room = Room(self.room_width, self.room_height, self.room_number)
         # Place player in first room
@@ -983,10 +1152,12 @@ class Game:
         self.draw_text(f"Room: {self.room_number}", sidebar_x + 20, y_offset, WHITE)
 
         # Controls Section
-        y_offset = self.screen_height - 200
+        y_offset = self.screen_height - 220
         self.draw_text("CONTROLS", sidebar_x + 20, y_offset, GRAY)
         y_offset += 25
         self.draw_text("WASD / Arrows - Move", sidebar_x + 20, y_offset, GRAY, self.small_font)
+        y_offset += 20
+        self.draw_text("I - Inventory", sidebar_x + 20, y_offset, GRAY, self.small_font)
         y_offset += 20
         self.draw_text("P - Use Potion", sidebar_x + 20, y_offset, GRAY, self.small_font)
         y_offset += 20
@@ -1080,6 +1251,110 @@ class Game:
             for i, line in enumerate(lines[:3]):
                 self.draw_text(line, box_x + 40, y + (i * 22), YELLOW, self.small_font)
 
+    def draw_inventory_screen(self):
+        """Draw the inventory/equipment screen"""
+        # Semi-transparent overlay
+        overlay = pygame.Surface((self.screen_width, self.screen_height))
+        overlay.set_alpha(220)
+        overlay.fill((0, 0, 0))
+        self.screen.blit(overlay, (0, 0))
+
+        box_width = min(1200, int(self.screen_width * 0.8))
+        box_height = min(800, int(self.screen_height * 0.85))
+        box_x = (self.screen_width - box_width) // 2
+        box_y = (self.screen_height - box_height) // 2
+
+        pygame.draw.rect(self.screen, (20, 20, 30), (box_x, box_y, box_width, box_height), border_radius=10)
+        pygame.draw.rect(self.screen, GOLD, (box_x, box_y, box_width, box_height), 3, border_radius=10)
+
+        # Title
+        title_surface = self.large_font.render("INVENTORY & EQUIPMENT", True, GOLD)
+        title_rect = title_surface.get_rect(center=(self.screen_width // 2, box_y + 30))
+        self.screen.blit(title_surface, title_rect)
+
+        # Split into two columns
+        left_column_x = box_x + 40
+        right_column_x = box_x + box_width // 2 + 20
+        content_y = box_y + 80
+
+        # LEFT COLUMN: Equipment Slots
+        self.draw_text("EQUIPMENT", left_column_x, content_y, CYAN, self.font)
+        content_y += 35
+
+        equipment_slots = ['helmet', 'shoulders', 'chest', 'gloves', 'legs', 'boots', 'weapon', 'shield']
+        slot_y = content_y
+        for slot in equipment_slots:
+            item = self.player.equipment[slot]
+            is_selected = self.viewing_equipment and self.selected_slot == slot
+
+            # Draw selection highlight
+            if is_selected:
+                pygame.draw.rect(self.screen, (50, 50, 80),
+                               (left_column_x - 10, slot_y - 5, box_width // 2 - 60, 60), border_radius=5)
+
+            # Slot name
+            slot_name = slot.capitalize()
+            color = YELLOW if is_selected else WHITE
+            self.draw_text(f"{slot_name}:", left_column_x, slot_y, color, self.font)
+
+            # Item info
+            if item:
+                self.draw_text(item.name, left_column_x + 20, slot_y + 22, GREEN, self.small_font)
+                self.draw_text(item.get_description(), left_column_x + 20, slot_y + 40, GRAY, self.small_font)
+            else:
+                self.draw_text("[Empty]", left_column_x + 20, slot_y + 22, DARK_GRAY, self.small_font)
+
+            slot_y += 70
+
+        # RIGHT COLUMN: Inventory/Backpack
+        inv_y = content_y
+        self.draw_text("BACKPACK", right_column_x, inv_y, CYAN, self.font)
+        self.draw_text(f"({len(self.player.inventory)}/{self.player.max_inventory_size})",
+                      right_column_x + 180, inv_y, GRAY, self.font)
+        inv_y += 35
+
+        if not self.player.inventory:
+            self.draw_text("Empty", right_column_x, inv_y, DARK_GRAY, self.small_font)
+        else:
+            for i, item in enumerate(self.player.inventory):
+                is_selected = not self.viewing_equipment and self.selected_inventory_index == i
+
+                # Draw selection highlight
+                if is_selected:
+                    pygame.draw.rect(self.screen, (50, 50, 80),
+                                   (right_column_x - 10, inv_y - 5, box_width // 2 - 60, 60), border_radius=5)
+
+                color = YELLOW if is_selected else WHITE
+                self.draw_text(f"{i + 1}. {item.name}", right_column_x, inv_y, color, self.font)
+                self.draw_text(f"   {item.type.capitalize()} - {item.get_description()}",
+                             right_column_x, inv_y + 22, GRAY if not is_selected else WHITE, self.small_font)
+
+                inv_y += 60
+
+                # Stop if we run out of space
+                if inv_y > box_y + box_height - 150:
+                    remaining = len(self.player.inventory) - i - 1
+                    if remaining > 0:
+                        self.draw_text(f"... and {remaining} more items", right_column_x, inv_y, GRAY, self.small_font)
+                    break
+
+        # Stats summary at bottom
+        stats_y = box_y + box_height - 100
+        pygame.draw.line(self.screen, GRAY, (box_x + 20, stats_y - 10), (box_x + box_width - 20, stats_y - 10), 2)
+
+        self.draw_text(f"ATK: {self.player.attack} ({self.player.base_attack} base)", box_x + 50, stats_y, ORANGE)
+        self.draw_text(f"DEF: {self.player.defense} ({self.player.base_defense} base)", box_x + 300, stats_y, BLUE)
+        self.draw_text(f"HP: {self.player.max_hp} ({self.player.base_hp} base)", box_x + 550, stats_y, GREEN)
+
+        # Controls at bottom
+        controls_y = box_y + box_height - 55
+        if self.viewing_equipment:
+            self.draw_text("W/S: Select Slot  |  TAB: Switch to Backpack  |  U: Unequip  |  I/ESC: Close",
+                          box_x + 50, controls_y, GRAY, self.small_font)
+        else:
+            self.draw_text("W/S: Select Item  |  TAB: Switch to Equipment  |  E: Equip  |  I/ESC: Close",
+                          box_x + 50, controls_y, GRAY, self.small_font)
+
     def get_enemy_art(self, enemy_type):
         if enemy_type == 'G':
             return [
@@ -1128,11 +1403,24 @@ class Game:
 
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
-                    self.running = False
+                    if self.inventory_mode:
+                        self.inventory_mode = False
+                    else:
+                        self.running = False
                 elif event.key == pygame.K_F11:
                     self.toggle_fullscreen()
+                elif event.key == pygame.K_i:
+                    if not self.combat_mode:
+                        self.inventory_mode = not self.inventory_mode
+                        if self.inventory_mode:
+                            # Reset selection when opening
+                            self.selected_slot = 'helmet'
+                            self.selected_inventory_index = 0
+                            self.viewing_equipment = True
 
-                if self.combat_mode:
+                if self.inventory_mode:
+                    self.handle_inventory_input(event.key)
+                elif self.combat_mode:
                     self.handle_combat_input(event.key)
                 else:
                     # Add key to held keys
@@ -1217,6 +1505,61 @@ class Game:
         elif key == pygame.K_p:
             self.combat_round('p')
 
+    def handle_inventory_input(self, key):
+        """Handle keyboard input in inventory screen"""
+        equipment_slots = ['helmet', 'shoulders', 'chest', 'gloves', 'legs', 'boots', 'weapon', 'shield']
+
+        if key == pygame.K_TAB:
+            # Switch between equipment and inventory view
+            self.viewing_equipment = not self.viewing_equipment
+            if not self.viewing_equipment:
+                self.selected_inventory_index = min(self.selected_inventory_index, max(0, len(self.player.inventory) - 1))
+
+        elif key == pygame.K_w or key == pygame.K_UP:
+            # Move selection up
+            if self.viewing_equipment:
+                current_index = equipment_slots.index(self.selected_slot)
+                new_index = (current_index - 1) % len(equipment_slots)
+                self.selected_slot = equipment_slots[new_index]
+            else:
+                if self.player.inventory:
+                    self.selected_inventory_index = (self.selected_inventory_index - 1) % len(self.player.inventory)
+
+        elif key == pygame.K_s or key == pygame.K_DOWN:
+            # Move selection down
+            if self.viewing_equipment:
+                current_index = equipment_slots.index(self.selected_slot)
+                new_index = (current_index + 1) % len(equipment_slots)
+                self.selected_slot = equipment_slots[new_index]
+            else:
+                if self.player.inventory:
+                    self.selected_inventory_index = (self.selected_inventory_index + 1) % len(self.player.inventory)
+
+        elif key == pygame.K_e:
+            # Equip item from inventory
+            if not self.viewing_equipment and self.player.inventory:
+                if 0 <= self.selected_inventory_index < len(self.player.inventory):
+                    item = self.player.inventory[self.selected_inventory_index]
+                    if self.player.equip_item(item):
+                        self.message = f"Equipped {item.name}!"
+                        self.message_timer = 120
+                        # Adjust selection if inventory is now smaller
+                        if self.selected_inventory_index >= len(self.player.inventory):
+                            self.selected_inventory_index = max(0, len(self.player.inventory) - 1)
+
+        elif key == pygame.K_u:
+            # Unequip item
+            if self.viewing_equipment:
+                if self.player.unequip_item(self.selected_slot):
+                    self.message = f"Unequipped {self.selected_slot}!"
+                    self.message_timer = 120
+                else:
+                    if self.player.equipment[self.selected_slot] is None:
+                        self.message = "Nothing equipped in this slot!"
+                    else:
+                        self.message = "Inventory full!"
+                    self.message_timer = 120
+
     def move_player(self, dx, dy):
         new_x = self.player.x + dx
         new_y = self.player.y + dy
@@ -1280,6 +1623,17 @@ class Game:
                 self.player.gain_exp(enemy.exp_reward)
                 self.player.gold += enemy.gold_reward
                 self.message = f"Victory! +{enemy.exp_reward} EXP, +{enemy.gold_reward} gold!"
+
+                # Chance to drop loot (30% base, higher for stronger enemies)
+                tier_drop_chance = {'tier1': 0.3, 'tier2': 0.45, 'tier3': 0.6, 'tier4': 0.8}
+                drop_chance = tier_drop_chance.get(enemy.tier, 0.3)
+
+                if random.random() < drop_chance:
+                    loot_item = generate_loot_item(self.room_number, enemy.tier)
+                    if self.player.add_to_inventory(loot_item):
+                        self.message += f" Found {loot_item.name}!"
+                    else:
+                        self.message += " (Inventory full, loot lost!)"
 
                 if self.player.exp == 0:  # Just leveled up
                     self.message += " LEVEL UP!"
@@ -1404,6 +1758,9 @@ class Game:
 
             if self.combat_mode:
                 self.draw_combat_overlay()
+
+            if self.inventory_mode:
+                self.draw_inventory_screen()
 
             pygame.display.flip()
 
