@@ -97,10 +97,25 @@ TILE_PATHS = {
     'floor': 'dungeon/floor/grey_dirt_0_new.png',
     'wall': 'dungeon/wall/brick_gray_0.png',
     'player': 'player/base/human_male.png',
+    # Tier 1 - Weak enemies
+    'rat': 'monster/animals/rat.png',
+    'bat': 'monster/animals/bat.png',
     'goblin': 'monster/goblin_new.png',
+    'jelly': 'monster/jelly.png',
+    # Tier 2 - Medium enemies
     'orc': 'monster/orc_new.png',
-    'dragon': 'monster/dragons/dragon.png',
+    'hobgoblin': 'monster/hobgoblin_new.png',
+    'wolf': 'monster/animals/wolf.png',
+    'spider': 'monster/animals/spider.png',
     'skeleton': 'monster/undead/skeletons/skeleton_humanoid_large_new.png',
+    # Tier 3 - Strong enemies
+    'ogre': 'monster/ogre_new.png',
+    'troll': 'monster/troll.png',
+    'orc_warrior': 'monster/orc_warrior_new.png',
+    # Tier 4 - Boss enemies
+    'dragon': 'monster/dragons/dragon.png',
+    'two_headed_ogre': 'monster/two_headed_ogre_new.png',
+    # Items
     'treasure': 'item/gold/gold_pile_10.png',
     'potion': 'item/potion/ruby_new.png',
     'exit': 'dungeon/gateways/stone_stairs_down.png'
@@ -233,39 +248,73 @@ class Player:
         self.defense += 2
         return True
 
+# Enemy tier definitions with balanced stats
+ENEMY_TIERS = {
+    # Tier 1: Weak, common enemies (60% early game)
+    # Speeds reduced by 25% for better balance
+    'tier1': {
+        'rat': {'name': 'Rat', 'hp': 15, 'attack': 3, 'exp': 10, 'gold': (2, 5), 'speed': 0.9},
+        'bat': {'name': 'Bat', 'hp': 12, 'attack': 4, 'exp': 12, 'gold': (2, 6), 'speed': 0.98},
+        'goblin': {'name': 'Goblin', 'hp': 25, 'attack': 6, 'exp': 20, 'gold': (5, 12), 'speed': 0.75},
+        'jelly': {'name': 'Jelly', 'hp': 20, 'attack': 5, 'exp': 15, 'gold': (3, 8), 'speed': 0.6},
+    },
+    # Tier 2: Medium enemies (30% spawn)
+    'tier2': {
+        'orc': {'name': 'Orc', 'hp': 45, 'attack': 10, 'exp': 35, 'gold': (10, 20), 'speed': 0.75},
+        'hobgoblin': {'name': 'Hobgoblin', 'hp': 40, 'attack': 9, 'exp': 30, 'gold': (8, 18), 'speed': 0.75},
+        'wolf': {'name': 'Wolf', 'hp': 35, 'attack': 11, 'exp': 32, 'gold': (6, 15), 'speed': 0.9},
+        'spider': {'name': 'Spider', 'hp': 30, 'attack': 12, 'exp': 28, 'gold': (5, 12), 'speed': 0.83},
+        'skeleton': {'name': 'Skeleton', 'hp': 38, 'attack': 10, 'exp': 30, 'gold': (7, 16), 'speed': 0.68},
+    },
+    # Tier 3: Strong enemies (10% spawn, more common later)
+    'tier3': {
+        'ogre': {'name': 'Ogre', 'hp': 80, 'attack': 18, 'exp': 70, 'gold': (25, 45), 'speed': 0.68},
+        'troll': {'name': 'Troll', 'hp': 90, 'attack': 20, 'exp': 80, 'gold': (30, 50), 'speed': 0.6},
+        'orc_warrior': {'name': 'Orc Warrior', 'hp': 70, 'attack': 16, 'exp': 65, 'gold': (20, 40), 'speed': 0.75},
+    },
+    # Tier 4: Boss-level (rare, late game only)
+    'tier4': {
+        'dragon': {'name': 'Dragon', 'hp': 150, 'attack': 28, 'exp': 200, 'gold': (80, 150), 'speed': 0.75},
+        'two_headed_ogre': {'name': 'Two-Headed Ogre', 'hp': 120, 'attack': 24, 'exp': 150, 'gold': (60, 100), 'speed': 0.68},
+    }
+}
+
 class Monster:
     def __init__(self, monster_type, level):
         self.type = monster_type
         self.level = level
+        self.state = 'sleeping'  # sleeping, active, pursuing
+        self.move_cooldown = 0
+        self.last_player_pos = None
+        self.detection_range = 8
+        self.give_up_distance = 15
+        self.home_x = 0  # Set when spawned
+        self.home_y = 0
+        self.awareness_timer = 0  # Frames until enemy starts pursuing
+        self.awareness_delay = 60  # 1 second at 60 FPS
 
-        if monster_type == 'G':
-            self.name = "Goblin"
-            self.hp = 30 + (level * 10)
-            self.max_hp = self.hp
-            self.attack = 5 + (level * 2)
-            self.exp_reward = 20
-            self.gold_reward = random.randint(5, 15)
-        elif monster_type == 'O':
-            self.name = "Orc"
-            self.hp = 50 + (level * 15)
-            self.max_hp = self.hp
-            self.attack = 8 + (level * 3)
-            self.exp_reward = 35
-            self.gold_reward = random.randint(10, 25)
-        elif monster_type == 'D':
-            self.name = "Dragon"
-            self.hp = 100 + (level * 30)
-            self.max_hp = self.hp
-            self.attack = 15 + (level * 5)
-            self.exp_reward = 100
-            self.gold_reward = random.randint(50, 100)
-        else:  # Skeleton
-            self.name = "Skeleton"
-            self.hp = 40 + (level * 12)
-            self.max_hp = self.hp
-            self.attack = 7 + (level * 3)
-            self.exp_reward = 25
-            self.gold_reward = random.randint(8, 20)
+        # Find stats from tier definitions
+        stats = None
+        for tier_data in ENEMY_TIERS.values():
+            if monster_type in tier_data:
+                stats = tier_data[monster_type]
+                break
+
+        if not stats:
+            # Fallback for old monster types
+            stats = {'name': 'Unknown', 'hp': 30, 'attack': 8, 'exp': 20, 'gold': (5, 15), 'speed': 1.0}
+
+        self.name = stats['name']
+        self.base_hp = stats['hp']
+        self.hp = self.base_hp + (level * 8)  # Scale with room level
+        self.max_hp = self.hp
+        self.base_attack = stats['attack']
+        self.attack = self.base_attack + (level * 2)
+        self.exp_reward = stats['exp'] + (level * 5)
+        gold_range = stats['gold']
+        self.gold_reward = random.randint(gold_range[0], gold_range[1]) + (level * 2)
+        self.speed = stats['speed']  # Movement speed multiplier
+        self.move_delay = max(4, int(8 / self.speed))  # Frames between moves
 
     def take_damage(self, damage):
         self.hp -= damage
@@ -274,10 +323,95 @@ class Monster:
     def is_alive(self):
         return self.hp > 0
 
+    def wake_up(self):
+        """Transition from sleeping to active state"""
+        if self.state == 'sleeping':
+            self.state = 'active'
+
+    def start_pursuing(self):
+        """Start actively chasing the player"""
+        self.state = 'pursuing'
+
+    def return_to_sleep(self):
+        """Go back to sleep when player is far away"""
+        self.state = 'sleeping'
+
+    def update(self, player_x, player_y, current_x, current_y):
+        """Update monster AI state based on player position"""
+        # Calculate distance to player from current position
+        distance = abs(player_x - current_x) + abs(player_y - current_y)
+
+        if self.state == 'sleeping':
+            # Check if player is within detection range
+            if distance <= self.detection_range:
+                self.wake_up()
+                # Start awareness timer instead of immediate pursuit
+                if self.awareness_timer == 0:
+                    self.awareness_timer = self.awareness_delay
+            else:
+                # Reset awareness timer if player leaves range
+                self.awareness_timer = 0
+        elif self.state == 'active':
+            # Count down awareness timer
+            if self.awareness_timer > 0:
+                self.awareness_timer -= 1
+            else:
+                # Timer expired, start pursuing
+                self.start_pursuing()
+        elif self.state == 'pursuing':
+            # Check if player is too far away
+            if distance > self.give_up_distance:
+                self.return_to_sleep()
+                self.awareness_timer = 0  # Reset timer
+
+    def get_move_towards(self, target_x, target_y, current_x, current_y, current_room):
+        """Calculate next move towards target using simple pathfinding"""
+        # Check if it's time to move (based on speed)
+        if self.move_cooldown > 0:
+            self.move_cooldown -= 1
+            return current_x, current_y
+
+        # Reset cooldown
+        self.move_cooldown = self.move_delay
+
+        # Calculate direction to target
+        dx = target_x - current_x
+        dy = target_y - current_y
+
+        # Try to move towards target (prioritize larger axis)
+        move_x, move_y = 0, 0
+        if abs(dx) > abs(dy):
+            move_x = 1 if dx > 0 else -1
+        else:
+            move_y = 1 if dy > 0 else -1
+
+        # Try primary direction
+        new_x = current_x + move_x
+        new_y = current_y + move_y
+        if current_room.is_walkable(new_x, new_y) and not current_room.is_occupied(new_x, new_y):
+            return new_x, new_y
+
+        # Try alternate direction
+        if move_x != 0:
+            move_x = 0
+            move_y = 1 if dy > 0 else -1
+        else:
+            move_y = 0
+            move_x = 1 if dx > 0 else -1
+
+        new_x = current_x + move_x
+        new_y = current_y + move_y
+        if current_room.is_walkable(new_x, new_y) and not current_room.is_occupied(new_x, new_y):
+            return new_x, new_y
+
+        # Can't move, stay in place
+        return current_x, current_y
+
 class Room:
-    def __init__(self, width=ROOM_WIDTH, height=ROOM_HEIGHT):
+    def __init__(self, width=ROOM_WIDTH, height=ROOM_HEIGHT, room_number=1):
         self.width = width
         self.height = height
+        self.room_number = room_number
         self.map = [[WALL for _ in range(width)] for _ in range(height)]
         self.monsters = []
         self.treasures = []
@@ -352,19 +486,21 @@ class Room:
             )
 
         # Add monsters in rooms (more of them)
-        num_monsters = random.randint(8, 15)
-        for _ in range(num_monsters):
-            self.add_random_item('monster')
+        # Room 1 is safe - no monsters!
+        if self.room_number > 1:
+            num_monsters = random.randint(8, 15)
+            for _ in range(num_monsters):
+                self.add_random_item('monster', self.room_number)
 
         # Add treasure
         num_treasure = random.randint(5, 10)
         for _ in range(num_treasure):
-            self.add_random_item('treasure')
+            self.add_random_item('treasure', self.room_number)
 
         # Add potions
         num_potions = random.randint(3, 6)
         for _ in range(num_potions):
-            self.add_random_item('potion')
+            self.add_random_item('potion', self.room_number)
 
     def rooms_overlap(self, room1, room2):
         return (room1['x'] < room2['x'] + room2['width'] + 1 and
@@ -415,7 +551,7 @@ class Room:
                 if random.random() < 0.3 and 0 < x + 1 < self.width - 1:
                     self.map[y][x + 1] = FLOOR
 
-    def add_random_item(self, item_type):
+    def add_random_item(self, item_type, room_number=1):
         max_attempts = 200
         for _ in range(max_attempts):
             # Prefer placing in rooms
@@ -429,15 +565,43 @@ class Room:
 
             if self.map[y][x] == FLOOR and not self.is_occupied(x, y):
                 if item_type == 'monster':
-                    # Assign a random monster type when creating
-                    monster_type = random.choice(['goblin', 'orc', 'dragon', 'skeleton'])
-                    self.monsters.append({'x': x, 'y': y, 'type': monster_type})
+                    # Smart tier-based spawning
+                    monster_type = self.select_monster_by_tier(room_number)
+                    self.monsters.append({'x': x, 'y': y, 'type': monster_type, 'instance': None})
                 elif item_type == 'treasure':
                     self.treasures.append({'x': x, 'y': y})
                 elif item_type == 'potion':
                     self.potions.append({'x': x, 'y': y})
                 return True
         return False
+
+    def select_monster_by_tier(self, room_number):
+        """Select a monster based on room difficulty using weighted random selection"""
+        # Calculate tier weights based on room number
+        # Early game: favor tier 1, late game: introduce higher tiers
+
+        # Base weights
+        tier1_weight = max(10, 70 - (room_number * 5))  # Starts at 70%, decreases
+        tier2_weight = min(60, 20 + (room_number * 3))  # Starts at 20%, increases
+        tier3_weight = min(25, max(0, (room_number - 3) * 4))  # Starts at room 3
+        tier4_weight = max(0, (room_number - 5) * 2)  # Only after room 5
+
+        # Normalize weights
+        total_weight = tier1_weight + tier2_weight + tier3_weight + tier4_weight
+        if total_weight == 0:
+            total_weight = 1
+
+        # Random selection
+        roll = random.random() * total_weight
+
+        if roll < tier1_weight:
+            return random.choice(list(ENEMY_TIERS['tier1'].keys()))
+        elif roll < tier1_weight + tier2_weight:
+            return random.choice(list(ENEMY_TIERS['tier2'].keys()))
+        elif roll < tier1_weight + tier2_weight + tier3_weight:
+            return random.choice(list(ENEMY_TIERS['tier3'].keys()))
+        else:
+            return random.choice(list(ENEMY_TIERS['tier4'].keys()))
 
     def is_occupied(self, x, y):
         if (x, y) == self.exit_pos:
@@ -589,7 +753,7 @@ class Game:
         self.keys_held = set()
 
     def new_room(self):
-        self.current_room = Room(self.room_width, self.room_height)
+        self.current_room = Room(self.room_width, self.room_height, self.room_number)
         # Place player in first room
         if self.current_room.rooms:
             first_room = self.current_room.rooms[0]
@@ -599,6 +763,12 @@ class Game:
             # Fallback if no rooms generated
             self.player.x = 2
             self.player.y = self.current_room.height // 2
+
+        # Initialize monster instances with home positions
+        for monster_data in self.current_room.monsters:
+            monster_data['instance'] = Monster(monster_data['type'], self.room_number)
+            monster_data['instance'].home_x = monster_data['x']
+            monster_data['instance'].home_y = monster_data['y']
 
         self.message = f"Entered room {self.room_number}"
         self.message_timer = 180
@@ -732,7 +902,20 @@ class Game:
             if self.current_room.explored[my][mx]:
                 is_visible = self.current_room.visible[my][mx]
                 if is_visible:  # Only show if visible
-                    self.draw_tile(monster['type'], mx, my, is_visible)
+                    # Dim sleeping monsters
+                    monster_instance = monster['instance']
+                    if monster_instance.state == 'sleeping':
+                        # Draw dimmed (sleeping state)
+                        tile = tile_loader.get_scaled_tile(TILE_PATHS[monster['type']], self.cell_size)
+                        if tile:
+                            px = mx * self.cell_size
+                            py = my * self.cell_size
+                            dimmed = tile.copy()
+                            dimmed.fill((120, 120, 120, 255), special_flags=pygame.BLEND_RGBA_MULT)
+                            self.screen.blit(dimmed, (px, py))
+                    else:
+                        # Draw normal (active/pursuing)
+                        self.draw_tile(monster['type'], mx, my, is_visible)
 
         # Draw player (always visible)
         self.draw_tile('player', self.player.x, self.player.y, True)
@@ -986,6 +1169,37 @@ class Game:
             if dx != 0 or dy != 0:
                 self.move_player(dx, dy)
 
+    def update_enemies(self):
+        """Update all enemy AI and movement"""
+        if self.combat_mode:
+            return
+
+        for monster_data in self.current_room.monsters:
+            monster = monster_data['instance']
+            current_x = monster_data['x']
+            current_y = monster_data['y']
+
+            # Update AI state based on player distance
+            monster.update(self.player.x, self.player.y, current_x, current_y)
+
+            # Move if pursuing
+            if monster.state == 'pursuing':
+                new_x, new_y = monster.get_move_towards(
+                    self.player.x, self.player.y,
+                    current_x, current_y,
+                    self.current_room
+                )
+
+                # Update position if it changed
+                if new_x != current_x or new_y != current_y:
+                    monster_data['x'] = new_x
+                    monster_data['y'] = new_y
+
+                    # Check if monster reached player
+                    if new_x == self.player.x and new_y == self.player.y:
+                        self.start_combat(monster_data)
+                        return  # Exit immediately, only one combat at a time
+
     def handle_combat_input(self, key):
         if key == pygame.K_a:
             self.combat_round('a')
@@ -1040,15 +1254,9 @@ class Game:
             self.message_timer = 60
 
     def start_combat(self, monster_pos):
-        # Get monster type from the monster position data
-        sprite_to_monster_type = {
-            'goblin': 'G',
-            'orc': 'O',
-            'dragon': 'D',
-            'skeleton': 'S'
-        }
-        monster_type = sprite_to_monster_type.get(monster_pos['type'], 'G')
-        self.current_enemy = Monster(monster_type, self.room_number)
+        # Use the pre-initialized monster instance
+        self.current_enemy = monster_pos['instance']
+        self.current_enemy_data = monster_pos  # Store reference for removal later
         self.combat_mode = True
         self.message = f"A {self.current_enemy.name} blocks your path!"
         self.message_timer = 180
@@ -1072,12 +1280,8 @@ class Game:
                 self.message_timer = 180
                 self.combat_mode = False
 
-                # Remove monster from room
-                for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1)]:
-                    monster_pos = self.current_room.get_monster_at(self.player.x + dx, self.player.y + dy)
-                    if monster_pos:
-                        self.current_room.remove_monster(monster_pos)
-                        break
+                # Remove the defeated monster from room
+                self.current_room.remove_monster(self.current_enemy_data)
                 return
 
             # Enemy attacks back
@@ -1176,6 +1380,7 @@ class Game:
             self.clock.tick(FPS)
             self.handle_events()
             self.update_movement()  # Handle continuous movement
+            self.update_enemies()  # Update enemy AI and movement
 
             # Update timers
             if self.message_timer > 0:
