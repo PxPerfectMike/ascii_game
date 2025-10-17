@@ -211,12 +211,13 @@ SPRITE_COLORS = {
 
 class Item:
     """Represents an equipment item"""
-    def __init__(self, name, item_type, attack_bonus=0, defense_bonus=0, hp_bonus=0):
+    def __init__(self, name, item_type, attack_bonus=0, defense_bonus=0, hp_bonus=0, sprite_path=None):
         self.name = name
         self.type = item_type  # 'helmet', 'shoulders', 'chest', 'gloves', 'legs', 'boots', 'weapon', 'shield'
         self.attack_bonus = attack_bonus
         self.defense_bonus = defense_bonus
         self.hp_bonus = hp_bonus
+        self.sprite_path = sprite_path  # Path to equipment sprite for player rendering
 
     def get_description(self):
         """Returns a description of the item's stats"""
@@ -263,8 +264,10 @@ class Player:
         self.max_inventory_size = 20
 
         # Give player some starting equipment
-        starter_weapon = Item("Rusty Dagger", "weapon", attack_bonus=3, defense_bonus=0, hp_bonus=0)
-        starter_armor = Item("Worn Shirt", "chest", attack_bonus=0, defense_bonus=2, hp_bonus=5)
+        starter_weapon = Item("Rusty Dagger", "weapon", attack_bonus=3, defense_bonus=0, hp_bonus=0,
+                            sprite_path='player/hand_right/dagger.png')
+        starter_armor = Item("Worn Shirt", "chest", attack_bonus=0, defense_bonus=2, hp_bonus=5,
+                           sprite_path='player/body/belt_1.png')
         self.inventory.append(starter_weapon)
         self.inventory.append(starter_armor)
 
@@ -373,6 +376,82 @@ EQUIPMENT_TYPES = {
     'shield': ['Buckler', 'Shield', 'Tower Shield', 'Aegis']
 }
 
+# Equipment sprite paths by quality level (0-6)
+EQUIPMENT_SPRITES = {
+    'helmet': [
+        'player/head/cap_black_1.png',  # 0: Rusty
+        'player/head/cap_blue.png',  # 1: Worn
+        'player/head/chain.png',  # 2: Sturdy
+        'player/head/helm_brown.png',  # 3: Fine
+        'player/head/helm_plated_2.png',  # 4: Superior
+        'player/head/full_gold.png',  # 5: Exceptional
+        'player/head/art_dragonhelm.png'  # 6: Legendary
+    ],
+    'shoulders': [
+        'player/cloak/black.png',  # 0: Rusty
+        'player/cloak/blue.png',  # 1: Worn
+        'player/cloak/green.png',  # 2: Sturdy
+        'player/cloak/red.png',  # 3: Fine
+        'player/cloak/yellow.png',  # 4: Superior
+        'player/cloak/white.png',  # 5: Exceptional
+        'player/cloak/gold.png'  # 6: Legendary
+    ],
+    'chest': [
+        'player/body/animal_skin.png',  # 0: Rusty
+        'player/body/belt_1.png',  # 1: Worn
+        'player/body/leather_red.png',  # 2: Sturdy
+        'player/body/chainmail.png',  # 3: Fine
+        'player/body/plate_black.png',  # 4: Superior
+        'player/body/bplate_metal_1.png',  # 5: Exceptional
+        'player/body/bplate_silver_3.png'  # 6: Legendary
+    ],
+    'gloves': [
+        'player/gloves/glove_brown.png',  # 0: Rusty
+        'player/gloves/glove_grayfist.png',  # 1: Worn
+        'player/gloves/glove_red.png',  # 2: Sturdy
+        'player/gloves/glove_black.png',  # 3: Fine
+        'player/gloves/gauntlets_blue.png',  # 4: Superior
+        'player/gloves/glove_purple.png',  # 5: Exceptional
+        'player/gloves/gauntlets_gold.png'  # 6: Legendary
+    ],
+    'legs': [
+        'player/legs/leg_pants_brown.png',  # 0: Rusty
+        'player/legs/leg_pants_short_gray.png',  # 1: Worn
+        'player/legs/leg_metal_gray.png',  # 2: Sturdy
+        'player/legs/leg_plate_blue.png',  # 3: Fine
+        'player/legs/leg_plate_black.png',  # 4: Superior
+        'player/legs/leg_plate_green.png',  # 5: Exceptional
+        'player/legs/leg_plate_silver_2.png'  # 6: Legendary
+    ],
+    'boots': [
+        'player/boots/urand_boots_2.png',  # 0: Rusty
+        'player/boots/short_brown.png',  # 1: Worn
+        'player/boots/jackboots_brown.png',  # 2: Sturdy
+        'player/boots/boots_blue.png',  # 3: Fine
+        'player/boots/boots_green.png',  # 4: Superior
+        'player/boots/boots_red.png',  # 5: Exceptional
+        'player/boots/urand_boots_1.png'  # 6: Legendary
+    ],
+    'weapon': [
+        'player/hand_right/dagger.png',  # 0: Rusty
+        'player/hand_right/dagger_slant.png',  # 1: Worn
+        'player/hand_right/short_sword_2_new.png',  # 2: Sturdy
+        'player/hand_right/long_sword_2_new.png',  # 3: Fine
+        'player/hand_right/great_sword_2_new.png',  # 4: Superior
+        'player/hand_right/blessed_blade.png',  # 5: Exceptional
+        'player/hand_right/greatsword_flaming_new.png'  # 6: Legendary
+    ],
+    'shield': [
+        'player/hand_left/buckler_rb.png',  # 0: Rusty
+        'player/hand_left/buckler_round_2.png',  # 1: Worn
+        'player/hand_left/buckler_green.png',  # 2: Sturdy
+        'player/hand_left/lshield_gold.png',  # 3: Fine
+        'player/hand_left/lshield_green.png',  # 4: Superior
+        'player/hand_left/lshield_quartered.png',  # 5: Exceptional
+        'player/hand_left/shield_long_red.png'  # 6: Legendary
+    ]
+}
+
 def generate_loot_item(room_level, enemy_tier):
     """Generate a random equipment item based on room level and enemy tier"""
     # Determine quality based on room level and tier
@@ -384,6 +463,9 @@ def generate_loot_item(room_level, enemy_tier):
     base_name = random.choice(EQUIPMENT_TYPES[slot])
     prefix = EQUIPMENT_PREFIXES[quality]
     item_name = f"{prefix} {base_name}"
+
+    # Get sprite path based on slot and quality
+    sprite_path = EQUIPMENT_SPRITES[slot][quality]
 
     # Calculate stats based on quality and slot
     if slot == 'weapon':
@@ -407,7 +489,7 @@ def generate_loot_item(room_level, enemy_tier):
         defense_bonus = random.randint(1 + quality, 2 + quality * 2)
         hp_bonus = random.randint(2 + quality, 5 + quality * 3)
 
-    return Item(item_name, slot, attack_bonus, defense_bonus, hp_bonus)
+    return Item(item_name, slot, attack_bonus, defense_bonus, hp_bonus, sprite_path)
 
 # Enemy tier definitions with balanced stats
 ENEMY_TIERS = {
@@ -1019,6 +1101,37 @@ class Game:
             else:
                 self.screen.blit(tile, (px, py))
 
+    def draw_player_with_equipment(self, x, y):
+        """Draw the player with layered equipment sprites"""
+        px = x * self.cell_size
+        py = y * self.cell_size
+
+        # Layer order (back to front):
+        # 1. Base player sprite
+        # 2. Legs
+        # 3. Boots
+        # 4. Chest armor
+        # 5. Shoulders/Cloak
+        # 6. Gloves
+        # 7. Helmet
+        # 8. Shield (left hand)
+        # 9. Weapon (right hand)
+
+        # Draw base player
+        base_tile = tile_loader.get_scaled_tile(TILE_PATHS['player'], self.cell_size)
+        if base_tile:
+            self.screen.blit(base_tile, (px, py))
+
+        # Draw equipment layers
+        layer_order = ['legs', 'boots', 'chest', 'shoulders', 'gloves', 'helmet', 'shield', 'weapon']
+
+        for slot in layer_order:
+            equipped_item = self.player.equipment.get(slot)
+            if equipped_item and equipped_item.sprite_path:
+                equipment_tile = tile_loader.get_scaled_tile(equipped_item.sprite_path, self.cell_size)
+                if equipment_tile:
+                    self.screen.blit(equipment_tile, (px, py))
+
     def draw_room(self):
         # Update visibility before drawing
         self.current_room.update_visibility(self.player.x, self.player.y)
@@ -1095,8 +1208,8 @@ class Game:
                         # Draw normal (active/pursuing)
                         self.draw_tile(monster['type'], mx, my, is_visible)
 
-        # Draw player (always visible)
-        self.draw_tile('player', self.player.x, self.player.y, True)
+        # Draw player with equipment (always visible)
+        self.draw_player_with_equipment(self.player.x, self.player.y)
 
     def draw_sidebar(self):
         sidebar_x = self.room_width * self.cell_size
