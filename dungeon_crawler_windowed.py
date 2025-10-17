@@ -7,6 +7,7 @@ A complete dungeon crawler with a dedicated game window
 import pygame
 import random
 import sys
+import os
 
 # Initialize Pygame
 pygame.init()
@@ -46,6 +47,152 @@ DARK_BLUE = (50, 80, 150)
 CYAN = (0, 255, 255)
 MAGENTA = (255, 0, 255)
 ORANGE = (255, 165, 0)
+PURPLE = (138, 43, 226)
+
+# Tile Graphics System
+class TileLoader:
+    """Loads and manages DCSS tile graphics"""
+    def __init__(self):
+        self.base_path = "dungeon-tiles/Dungeon Crawl Stone Soup Full"
+        self.tiles = {}
+        self.tile_size = 32  # DCSS tiles are 32x32
+
+    def load_tile(self, relative_path):
+        """Load a single tile and cache it"""
+        if relative_path in self.tiles:
+            return self.tiles[relative_path]
+
+        full_path = os.path.join(self.base_path, relative_path)
+        try:
+            tile = pygame.image.load(full_path).convert_alpha()
+            self.tiles[relative_path] = tile
+            return tile
+        except Exception as e:
+            print(f"Failed to load tile: {full_path} - {e}")
+            return None
+
+    def load_and_scale(self, relative_path, size):
+        """Load a tile and scale it to the specified size"""
+        tile = self.load_tile(relative_path)
+        if tile and size != self.tile_size:
+            return pygame.transform.scale(tile, (size, size))
+        return tile
+
+    def get_scaled_tile(self, relative_path, size):
+        """Get a tile scaled to the specified size (with caching)"""
+        cache_key = f"{relative_path}_{size}"
+        if cache_key in self.tiles:
+            return self.tiles[cache_key]
+
+        scaled = self.load_and_scale(relative_path, size)
+        if scaled:
+            self.tiles[cache_key] = scaled
+        return scaled
+
+# Create global tile loader
+tile_loader = TileLoader()
+
+# Tile paths for game elements
+TILE_PATHS = {
+    'floor': 'dungeon/floor/grey_dirt_0_new.png',
+    'wall': 'dungeon/wall/brick_gray_0.png',
+    'player': 'player/base/human_male.png',
+    'goblin': 'monster/goblin_new.png',
+    'orc': 'monster/orc_new.png',
+    'dragon': 'monster/dragons/dragon.png',
+    'skeleton': 'monster/undead/skeletons/skeleton_humanoid_large_new.png',
+    'treasure': 'item/gold/gold_pile_10.png',
+    'potion': 'item/potion/ruby_new.png',
+    'exit': 'dungeon/gateways/stone_stairs_down.png'
+}
+
+# 3x3 ASCII Art Sprites
+SPRITES = {
+    'player': [
+        [' ', '▲', ' '],
+        ['<', '@', '>'],
+        [' ', '║', ' ']
+    ],
+    'goblin': [
+        [',', ' ', ','],
+        ['>', 'o', '<'],
+        ['/', '\\', '/']
+    ],
+    'orc': [
+        ['_', '_', '_'],
+        ['(', 'O', ')'],
+        ['|', '▓', '|']
+    ],
+    'dragon': [
+        ['/','═','\\'],
+        ['╬','Ω','╬'],
+        [')', '~', '(']
+    ],
+    'skeleton': [
+        [' ', '☠', ' '],
+        ['/', '│', '\\'],
+        ['/', ' ', '\\']
+    ],
+    'treasure': [
+        ['┌', '─', '┐'],
+        ['│', '$', '│'],
+        ['└', '─', '┘']
+    ],
+    'potion': [
+        [' ', '┌', ' '],
+        ['(', '!', ')'],
+        [' ', '└', ' ']
+    ],
+    'exit': [
+        ['╔', '═', '╗'],
+        ['║', '+', '║'],
+        ['╚', '═', '╝']
+    ]
+}
+
+# Sprite color schemes (colors for each cell in the 3x3)
+SPRITE_COLORS = {
+    'player': [
+        [YELLOW, YELLOW, YELLOW],
+        [YELLOW, YELLOW, YELLOW],
+        [YELLOW, YELLOW, YELLOW]
+    ],
+    'goblin': [
+        [GREEN, GREEN, GREEN],
+        [GREEN, RED, GREEN],
+        [GREEN, GREEN, GREEN]
+    ],
+    'orc': [
+        [ORANGE, ORANGE, ORANGE],
+        [ORANGE, RED, ORANGE],
+        [ORANGE, ORANGE, ORANGE]
+    ],
+    'dragon': [
+        [RED, BRIGHT_RED, RED],
+        [BRIGHT_RED, ORANGE, BRIGHT_RED],
+        [RED, BRIGHT_RED, RED]
+    ],
+    'skeleton': [
+        [WHITE, WHITE, WHITE],
+        [GRAY, GRAY, GRAY],
+        [GRAY, GRAY, GRAY]
+    ],
+    'treasure': [
+        [GOLD, GOLD, GOLD],
+        [GOLD, YELLOW, GOLD],
+        [GOLD, GOLD, GOLD]
+    ],
+    'potion': [
+        [GREEN, GREEN, GREEN],
+        [DARK_GREEN, GREEN, DARK_GREEN],
+        [GREEN, GREEN, GREEN]
+    ],
+    'exit': [
+        [CYAN, CYAN, CYAN],
+        [CYAN, MAGENTA, CYAN],
+        [CYAN, CYAN, CYAN]
+    ]
+}
 
 class Player:
     def __init__(self):
@@ -282,7 +429,9 @@ class Room:
 
             if self.map[y][x] == FLOOR and not self.is_occupied(x, y):
                 if item_type == 'monster':
-                    self.monsters.append({'x': x, 'y': y})
+                    # Assign a random monster type when creating
+                    monster_type = random.choice(['goblin', 'orc', 'dragon', 'skeleton'])
+                    self.monsters.append({'x': x, 'y': y, 'type': monster_type})
                 elif item_type == 'treasure':
                     self.treasures.append({'x': x, 'y': y})
                 elif item_type == 'potion':
@@ -474,6 +623,54 @@ class Game:
         if fill_width > 0:
             pygame.draw.rect(self.screen, CYAN, (x, y, fill_width, height))
 
+    def draw_sprite_3x3(self, sprite_name, base_x, base_y, is_visible=True):
+        """Draw a 3x3 character sprite at the given position"""
+        if sprite_name not in SPRITES:
+            return
+
+        sprite = SPRITES[sprite_name]
+        colors = SPRITE_COLORS[sprite_name]
+
+        # Each sprite occupies 3x3 cells
+        cell_third = self.cell_size // 3
+
+        for sy in range(3):
+            for sx in range(3):
+                char = sprite[sy][sx]
+                if char == ' ':  # Skip empty cells
+                    continue
+
+                color = colors[sy][sx]
+
+                # Apply fog of war dimming if not visible
+                if not is_visible:
+                    color = (color[0] // 3, color[1] // 3, color[2] // 3)
+
+                # Calculate position for this character in the 3x3 grid
+                px = base_x + sx * cell_third
+                py = base_y + sy * cell_third
+
+                # Draw the character
+                text_surface = self.small_font.render(char, True, color)
+                text_rect = text_surface.get_rect(center=(px + cell_third//2, py + cell_third//2))
+                self.screen.blit(text_surface, text_rect)
+
+    def draw_tile(self, tile_name, x, y, is_visible=True):
+        """Draw a tile at the specified grid position with fog of war"""
+        tile = tile_loader.get_scaled_tile(TILE_PATHS[tile_name], self.cell_size)
+        if tile:
+            px = x * self.cell_size
+            py = y * self.cell_size
+
+            # Apply fog of war dimming
+            if not is_visible:
+                # Create a dimmed version
+                dimmed = tile.copy()
+                dimmed.fill((85, 85, 85, 255), special_flags=pygame.BLEND_RGBA_MULT)
+                self.screen.blit(dimmed, (px, py))
+            else:
+                self.screen.blit(tile, (px, py))
+
     def draw_room(self):
         # Update visibility before drawing
         self.current_room.update_visibility(self.player.x, self.player.y)
@@ -481,6 +678,7 @@ class Game:
         game_area_width = self.room_width * self.cell_size
         pygame.draw.rect(self.screen, BLACK, (0, 0, game_area_width, self.screen_height))
 
+        # Draw floor and walls
         for y in range(self.current_room.height):
             for x in range(self.current_room.width):
                 px = x * self.cell_size
@@ -496,62 +694,48 @@ class Game:
                     continue
 
                 char = self.current_room.map[y][x]
-                color = GRAY
 
-                # Determine what to draw (only show items/monsters if visible)
-                if x == self.player.x and y == self.player.y:
-                    char = PLAYER_SYMBOL
-                    color = YELLOW
-                elif is_visible and (x, y) == self.current_room.exit_pos:
-                    char = DOOR
-                    color = CYAN
-                elif is_visible and self.current_room.get_monster_at(x, y):
-                    char = random.choice(MONSTER_SYMBOLS)
-                    color = RED
-                elif is_visible and self.current_room.get_treasure_at(x, y):
-                    char = TREASURE
-                    color = GOLD
-                elif is_visible and self.current_room.get_potion_at(x, y):
-                    char = POTION
-                    color = GREEN
-                elif char == WALL:
-                    color = BLUE
-                elif char == FLOOR:
-                    color = DARK_GRAY
-
-                # Apply fog of war dimming effect
-                if not is_visible:
-                    # Dim the colors for explored but not visible tiles
-                    if color == BLUE:
-                        color = (color[0] // 3, color[1] // 3, color[2] // 3)
-                    elif color == DARK_GRAY:
-                        color = (color[0] // 2, color[1] // 2, color[2] // 2)
-                    else:
-                        color = GRAY
-
-                # Draw floor/background
+                # Draw floor/background using tiles
                 if char == FLOOR:
-                    bg_color = DARK_GRAY if is_visible else (DARK_GRAY[0] // 2, DARK_GRAY[1] // 2, DARK_GRAY[2] // 2)
-                    pygame.draw.rect(self.screen, bg_color, (px, py, self.cell_size, self.cell_size))
+                    self.draw_tile('floor', x, y, is_visible)
                 elif char == WALL:
-                    if is_visible:
-                        pygame.draw.rect(self.screen, DARK_BLUE, (px, py, self.cell_size, self.cell_size))
-                        pygame.draw.rect(self.screen, BLUE, (px, py, self.cell_size, self.cell_size), 1)
-                    else:
-                        # Dimmed wall for explored but not visible
-                        dimmed_blue = (DARK_BLUE[0] // 3, DARK_BLUE[1] // 3, DARK_BLUE[2] // 3)
-                        dimmed_border = (BLUE[0] // 3, BLUE[1] // 3, BLUE[2] // 3)
-                        pygame.draw.rect(self.screen, dimmed_blue, (px, py, self.cell_size, self.cell_size))
-                        pygame.draw.rect(self.screen, dimmed_border, (px, py, self.cell_size, self.cell_size), 1)
-                else:
-                    bg_color = DARK_GRAY if is_visible else (DARK_GRAY[0] // 2, DARK_GRAY[1] // 2, DARK_GRAY[2] // 2)
-                    pygame.draw.rect(self.screen, bg_color, (px, py, self.cell_size, self.cell_size))
+                    self.draw_tile('wall', x, y, is_visible)
 
-                # Draw character (only visible items)
-                if char != FLOOR and char != WALL:
-                    text_surface = self.font.render(char, True, color)
-                    text_rect = text_surface.get_rect(center=(px + self.cell_size//2, py + self.cell_size//2))
-                    self.screen.blit(text_surface, text_rect)
+        # Draw entities using tiles
+        # Draw exit
+        if self.current_room.exit_pos:
+            ex, ey = self.current_room.exit_pos
+            if self.current_room.explored[ey][ex]:
+                is_visible = self.current_room.visible[ey][ex]
+                if is_visible:  # Only show exit if visible
+                    self.draw_tile('exit', ex, ey, is_visible)
+
+        # Draw treasures
+        for treasure in self.current_room.treasures:
+            tx, ty = treasure['x'], treasure['y']
+            if self.current_room.explored[ty][tx]:
+                is_visible = self.current_room.visible[ty][tx]
+                if is_visible:  # Only show if visible
+                    self.draw_tile('treasure', tx, ty, is_visible)
+
+        # Draw potions
+        for potion in self.current_room.potions:
+            px_coord, py_coord = potion['x'], potion['y']
+            if self.current_room.explored[py_coord][px_coord]:
+                is_visible = self.current_room.visible[py_coord][px_coord]
+                if is_visible:  # Only show if visible
+                    self.draw_tile('potion', px_coord, py_coord, is_visible)
+
+        # Draw monsters
+        for monster in self.current_room.monsters:
+            mx, my = monster['x'], monster['y']
+            if self.current_room.explored[my][mx]:
+                is_visible = self.current_room.visible[my][mx]
+                if is_visible:  # Only show if visible
+                    self.draw_tile(monster['type'], mx, my, is_visible)
+
+        # Draw player (always visible)
+        self.draw_tile('player', self.player.x, self.player.y, True)
 
     def draw_sidebar(self):
         sidebar_x = self.room_width * self.cell_size
@@ -856,7 +1040,14 @@ class Game:
             self.message_timer = 60
 
     def start_combat(self, monster_pos):
-        monster_type = random.choice(MONSTER_SYMBOLS)
+        # Get monster type from the monster position data
+        sprite_to_monster_type = {
+            'goblin': 'G',
+            'orc': 'O',
+            'dragon': 'D',
+            'skeleton': 'S'
+        }
+        monster_type = sprite_to_monster_type.get(monster_pos['type'], 'G')
         self.current_enemy = Monster(monster_type, self.room_number)
         self.combat_mode = True
         self.message = f"A {self.current_enemy.name} blocks your path!"
