@@ -1489,20 +1489,29 @@ class Game:
             }
         }
 
-        # Calculate layout
-        box_width = 500
-        box_height = 180
-        start_y = 180
-        spacing = 200
+        # Calculate layout for 2x2 grid
+        box_width = 550
+        box_height = 220
+        horizontal_spacing = 40
+        vertical_spacing = 40
 
-        # Draw each class option
+        # Calculate starting position to center the 2x2 grid
+        total_width = (box_width * 2) + horizontal_spacing
+        total_height = (box_height * 2) + vertical_spacing
+        start_x = (self.screen_width - total_width) // 2
+        start_y = (self.screen_height - total_height) // 2 - 50
+
+        # Draw each class option in 2x2 grid
         for i, class_key in enumerate(self.available_classes):
             info = class_info[class_key]
             is_selected = i == self.selected_class_index
 
-            # Position
-            box_x = (self.screen_width - box_width) // 2
-            box_y = start_y + (i * spacing)
+            # Calculate position in 2x2 grid (row, col)
+            row = i // 2  # 0 or 1
+            col = i % 2   # 0 or 1
+
+            box_x = start_x + (col * (box_width + horizontal_spacing))
+            box_y = start_y + (row * (box_height + vertical_spacing))
 
             # Draw selection box
             if is_selected:
@@ -1530,7 +1539,7 @@ class Game:
 
         # Controls
         controls_y = self.screen_height - 100
-        self.draw_text("W/S or UP/DOWN: Select Class  |  ENTER: Confirm  |  ESC: Quit",
+        self.draw_text("WASD or Arrow Keys: Navigate  |  ENTER: Confirm  |  ESC: Quit",
                       self.screen_width // 2 - 300, controls_y, GRAY, self.font)
 
     def draw_inventory_screen(self):
@@ -1792,11 +1801,26 @@ class Game:
             self.combat_round('p')
 
     def handle_class_selection_input(self, key):
-        """Handle keyboard input in class selection screen"""
+        """Handle keyboard input in class selection screen for 2x2 grid"""
+        current_row = self.selected_class_index // 2
+        current_col = self.selected_class_index % 2
+
         if key == pygame.K_w or key == pygame.K_UP:
-            self.selected_class_index = (self.selected_class_index - 1) % len(self.available_classes)
+            # Move up
+            new_row = (current_row - 1) % 2
+            self.selected_class_index = new_row * 2 + current_col
         elif key == pygame.K_s or key == pygame.K_DOWN:
-            self.selected_class_index = (self.selected_class_index + 1) % len(self.available_classes)
+            # Move down
+            new_row = (current_row + 1) % 2
+            self.selected_class_index = new_row * 2 + current_col
+        elif key == pygame.K_a or key == pygame.K_LEFT:
+            # Move left
+            new_col = (current_col - 1) % 2
+            self.selected_class_index = current_row * 2 + new_col
+        elif key == pygame.K_d or key == pygame.K_RIGHT:
+            # Move right
+            new_col = (current_col + 1) % 2
+            self.selected_class_index = current_row * 2 + new_col
         elif key == pygame.K_RETURN or key == pygame.K_SPACE:
             # Confirm class selection
             selected_class = self.available_classes[self.selected_class_index]
