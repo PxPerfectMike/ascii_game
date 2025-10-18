@@ -231,16 +231,53 @@ class Item:
         return ', '.join(parts) if parts else "No bonuses"
 
 class Player:
-    def __init__(self):
+    def __init__(self, character_class='warrior'):
         self.x = 0
         self.y = 0
-        self.base_hp = 100
-        self.hp = 100
-        self.max_hp = 100
-        self.base_attack = 10
-        self.attack = 10
-        self.base_defense = 5
-        self.defense = 5
+        self.character_class = character_class
+
+        # Class-specific base stats
+        class_stats = {
+            'warrior': {
+                'hp': 120,
+                'attack': 12,
+                'defense': 8,
+                'speed_mult': 1.0,
+                'description': 'Balanced fighter with high HP and defense'
+            },
+            'rogue': {
+                'hp': 80,
+                'attack': 15,
+                'defense': 3,
+                'speed_mult': 1.3,
+                'description': 'Fast and deadly, low defense but high damage'
+            },
+            'tank': {
+                'hp': 150,
+                'attack': 8,
+                'defense': 12,
+                'speed_mult': 0.8,
+                'description': 'Maximum HP and defense, slower movement'
+            },
+            'berserker': {
+                'hp': 100,
+                'attack': 18,
+                'defense': 2,
+                'speed_mult': 1.2,
+                'description': 'Glass cannon - devastating attacks but fragile'
+            }
+        }
+
+        stats = class_stats.get(character_class, class_stats['warrior'])
+        self.base_hp = stats['hp']
+        self.hp = stats['hp']
+        self.max_hp = stats['hp']
+        self.base_attack = stats['attack']
+        self.attack = stats['attack']
+        self.base_defense = stats['defense']
+        self.defense = stats['defense']
+        self.speed_multiplier = stats['speed_mult']
+
         self.gold = 0
         self.level = 1
         self.exp = 0
@@ -263,13 +300,46 @@ class Player:
         self.inventory = []
         self.max_inventory_size = 20
 
-        # Give player some starting equipment
-        starter_weapon = Item("Rusty Dagger", "weapon", attack_bonus=3, defense_bonus=0, hp_bonus=0,
-                            sprite_path='player/hand_right/dagger.png')
-        starter_armor = Item("Worn Shirt", "chest", attack_bonus=0, defense_bonus=2, hp_bonus=5,
-                           sprite_path='player/body/belt_1.png')
-        self.inventory.append(starter_weapon)
-        self.inventory.append(starter_armor)
+        # Give player class-specific starting equipment
+        self._setup_starting_equipment()
+
+    def _setup_starting_equipment(self):
+        """Set up class-specific starting equipment"""
+        if self.character_class == 'warrior':
+            # Warrior: Sword and chain armor
+            self.inventory.append(Item("Sturdy Sword", "weapon", attack_bonus=5, defense_bonus=0, hp_bonus=0,
+                                      sprite_path='player/hand_right/short_sword_2_new.png'))
+            self.inventory.append(Item("Sturdy Chainmail", "chest", attack_bonus=0, defense_bonus=4, hp_bonus=10,
+                                      sprite_path='player/body/chainmail.png'))
+            self.inventory.append(Item("Sturdy Shield", "shield", attack_bonus=0, defense_bonus=3, hp_bonus=8,
+                                      sprite_path='player/hand_left/buckler_green.png'))
+
+        elif self.character_class == 'rogue':
+            # Rogue: Dual daggers and leather armor
+            self.inventory.append(Item("Fine Dagger", "weapon", attack_bonus=7, defense_bonus=0, hp_bonus=0,
+                                      sprite_path='player/hand_right/dagger_slant.png'))
+            self.inventory.append(Item("Worn Leather", "chest", attack_bonus=0, defense_bonus=2, hp_bonus=5,
+                                      sprite_path='player/body/leather_red.png'))
+            self.inventory.append(Item("Worn Gloves", "gloves", attack_bonus=2, defense_bonus=1, hp_bonus=2,
+                                      sprite_path='player/gloves/glove_red.png'))
+
+        elif self.character_class == 'tank':
+            # Tank: Heavy armor and shield
+            self.inventory.append(Item("Sturdy Mace", "weapon", attack_bonus=4, defense_bonus=0, hp_bonus=0,
+                                      sprite_path='player/hand_right/short_sword_2_new.png'))
+            self.inventory.append(Item("Fine Plate Armor", "chest", attack_bonus=0, defense_bonus=6, hp_bonus=20,
+                                      sprite_path='player/body/plate_black.png'))
+            self.inventory.append(Item("Fine Shield", "shield", attack_bonus=0, defense_bonus=5, hp_bonus=15,
+                                      sprite_path='player/hand_left/lshield_gold.png'))
+            self.inventory.append(Item("Sturdy Helm", "helmet", attack_bonus=0, defense_bonus=3, hp_bonus=8,
+                                      sprite_path='player/head/helm_brown.png'))
+
+        elif self.character_class == 'berserker':
+            # Berserker: Two-handed weapon, minimal armor
+            self.inventory.append(Item("Fine Greatsword", "weapon", attack_bonus=10, defense_bonus=0, hp_bonus=0,
+                                      sprite_path='player/hand_right/great_sword_2_new.png'))
+            self.inventory.append(Item("Rusty Shirt", "chest", attack_bonus=0, defense_bonus=1, hp_bonus=3,
+                                      sprite_path='player/body/belt_1.png'))
 
     def take_damage(self, damage):
         actual_damage = max(1, damage - self.defense)
@@ -981,7 +1051,7 @@ class Game:
         self.large_font = pygame.font.Font(None, int(48 * font_scale))
         self.small_font = pygame.font.Font(None, int(22 * font_scale))
 
-        self.player = Player()
+        self.player = None  # Will be created after class selection
         self.current_room = None
         self.room_number = 1
         self.running = True
@@ -1000,6 +1070,11 @@ class Game:
         self.selected_slot = 'helmet'  # Currently selected equipment slot
         self.selected_inventory_index = 0  # Currently selected inventory item
         self.viewing_equipment = True  # True = viewing equipment slots, False = viewing inventory
+
+        # Class selection system
+        self.class_selection_mode = True
+        self.available_classes = ['warrior', 'rogue', 'tank', 'berserker']
+        self.selected_class_index = 0
 
     def new_room(self):
         self.current_room = Room(self.room_width, self.room_height, self.room_number)
@@ -1364,6 +1439,100 @@ class Game:
             for i, line in enumerate(lines[:3]):
                 self.draw_text(line, box_x + 40, y + (i * 22), YELLOW, self.small_font)
 
+    def draw_class_selection_screen(self):
+        """Draw the character class selection screen"""
+        self.screen.fill(BLACK)
+
+        # Title
+        title_text = "SELECT YOUR CLASS"
+        title_surface = self.large_font.render(title_text, True, GOLD)
+        title_rect = title_surface.get_rect(center=(self.screen_width // 2, 80))
+        self.screen.blit(title_surface, title_rect)
+
+        # Class stats data
+        class_info = {
+            'warrior': {
+                'name': 'Warrior',
+                'hp': 120,
+                'attack': 12,
+                'defense': 8,
+                'speed': 'Normal',
+                'description': 'Balanced fighter with high HP and defense',
+                'color': ORANGE
+            },
+            'rogue': {
+                'name': 'Rogue',
+                'hp': 80,
+                'attack': 15,
+                'defense': 3,
+                'speed': 'Fast',
+                'description': 'Fast and deadly, low defense but high damage',
+                'color': GREEN
+            },
+            'tank': {
+                'name': 'Tank',
+                'hp': 150,
+                'attack': 8,
+                'defense': 12,
+                'speed': 'Slow',
+                'description': 'Maximum HP and defense, slower movement',
+                'color': BLUE
+            },
+            'berserker': {
+                'name': 'Berserker',
+                'hp': 100,
+                'attack': 18,
+                'defense': 2,
+                'speed': 'Fast',
+                'description': 'Glass cannon - devastating attacks but fragile',
+                'color': RED
+            }
+        }
+
+        # Calculate layout
+        box_width = 500
+        box_height = 180
+        start_y = 180
+        spacing = 200
+
+        # Draw each class option
+        for i, class_key in enumerate(self.available_classes):
+            info = class_info[class_key]
+            is_selected = i == self.selected_class_index
+
+            # Position
+            box_x = (self.screen_width - box_width) // 2
+            box_y = start_y + (i * spacing)
+
+            # Draw selection box
+            if is_selected:
+                pygame.draw.rect(self.screen, info['color'], (box_x, box_y, box_width, box_height), border_radius=10)
+                pygame.draw.rect(self.screen, GOLD, (box_x, box_y, box_width, box_height), 5, border_radius=10)
+            else:
+                pygame.draw.rect(self.screen, (30, 30, 40), (box_x, box_y, box_width, box_height), border_radius=10)
+                pygame.draw.rect(self.screen, info['color'], (box_x, box_y, box_width, box_height), 3, border_radius=10)
+
+            # Class name
+            name_color = BLACK if is_selected else info['color']
+            name_surface = self.large_font.render(info['name'], True, name_color if is_selected else info['color'])
+            self.screen.blit(name_surface, (box_x + 20, box_y + 15))
+
+            # Stats
+            stat_y = box_y + 60
+            stat_color = BLACK if is_selected else WHITE
+            self.draw_text(f"HP: {info['hp']}  |  ATK: {info['attack']}  |  DEF: {info['defense']}  |  Speed: {info['speed']}",
+                          box_x + 20, stat_y, stat_color, self.font)
+
+            # Description
+            desc_y = box_y + 95
+            desc_color = (20, 20, 20) if is_selected else GRAY
+            self.draw_text(info['description'], box_x + 20, desc_y, desc_color, self.small_font)
+
+        # Controls
+        controls_y = self.screen_height - 100
+        self.draw_text("W/S or UP/DOWN: Select Class  |  ENTER: Confirm  |  ESC: Quit",
+                      self.screen_width // 2 - 300, controls_y, GRAY, self.font)
+
     def draw_inventory_screen(self):
         """Draw the inventory/equipment screen"""
         # Semi-transparent overlay
@@ -1518,12 +1687,14 @@ class Game:
                 if event.key == pygame.K_ESCAPE:
                     if self.inventory_mode:
                         self.inventory_mode = False
+                    elif not self.class_selection_mode:
+                        self.running = False
                     else:
                         self.running = False
                 elif event.key == pygame.K_F11:
                     self.toggle_fullscreen()
                 elif event.key == pygame.K_i:
-                    if not self.combat_mode:
+                    if not self.combat_mode and not self.class_selection_mode:
                         self.inventory_mode = not self.inventory_mode
                         if self.inventory_mode:
                             # Reset selection when opening
@@ -1531,7 +1702,9 @@ class Game:
                             self.selected_inventory_index = 0
                             self.viewing_equipment = True
 
-                if self.inventory_mode:
+                if self.class_selection_mode:
+                    self.handle_class_selection_input(event.key)
+                elif self.inventory_mode:
                     self.handle_inventory_input(event.key)
                 elif self.combat_mode:
                     self.handle_combat_input(event.key)
@@ -1617,6 +1790,19 @@ class Game:
             self.combat_round('r')
         elif key == pygame.K_p:
             self.combat_round('p')
+
+    def handle_class_selection_input(self, key):
+        """Handle keyboard input in class selection screen"""
+        if key == pygame.K_w or key == pygame.K_UP:
+            self.selected_class_index = (self.selected_class_index - 1) % len(self.available_classes)
+        elif key == pygame.K_s or key == pygame.K_DOWN:
+            self.selected_class_index = (self.selected_class_index + 1) % len(self.available_classes)
+        elif key == pygame.K_RETURN or key == pygame.K_SPACE:
+            # Confirm class selection
+            selected_class = self.available_classes[self.selected_class_index]
+            self.player = Player(selected_class)
+            self.class_selection_mode = False
+            self.new_room()
 
     def handle_inventory_input(self, key):
         """Handle keyboard input in inventory screen"""
@@ -1850,30 +2036,37 @@ class Game:
                         self.running = False
 
     def run(self):
-        self.new_room()
+        # Don't create room yet - wait for class selection
 
         while self.running:
             self.clock.tick(FPS)
             self.handle_events()
-            self.update_movement()  # Handle continuous movement
-            self.update_enemies()  # Update enemy AI and movement
 
-            # Update timers
-            if self.message_timer > 0:
-                self.message_timer -= 1
+            if self.class_selection_mode:
+                # Class selection screen - no game updates
+                self.screen.fill(BLACK)
+                self.draw_class_selection_screen()
+            else:
+                # Normal gameplay
+                self.update_movement()  # Handle continuous movement
+                self.update_enemies()  # Update enemy AI and movement
 
-            self.animation_frame += 1
+                # Update timers
+                if self.message_timer > 0:
+                    self.message_timer -= 1
 
-            # Draw everything
-            self.screen.fill(BLACK)
-            self.draw_room()
-            self.draw_sidebar()
+                self.animation_frame += 1
 
-            if self.combat_mode:
-                self.draw_combat_overlay()
+                # Draw everything
+                self.screen.fill(BLACK)
+                self.draw_room()
+                self.draw_sidebar()
 
-            if self.inventory_mode:
-                self.draw_inventory_screen()
+                if self.combat_mode:
+                    self.draw_combat_overlay()
+
+                if self.inventory_mode:
+                    self.draw_inventory_screen()
 
             pygame.display.flip()
 
