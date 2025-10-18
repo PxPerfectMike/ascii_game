@@ -1870,20 +1870,21 @@ class Game:
         for i, option in enumerate(options):
             is_selected = self.main_menu_selected == i
 
-            if is_selected:
-                # Draw selection box
-                box_width = 300
-                box_height = 60
-                box_x = (self.screen_width - box_width) // 2
-                box_y = menu_y + (i * 80) - 10
-                pygame.draw.rect(self.screen, (60, 50, 30), (box_x, box_y, box_width, box_height), border_radius=5)
-                pygame.draw.rect(self.screen, GOLD, (box_x, box_y, box_width, box_height), 3, border_radius=5)
-                color = GOLD
-            else:
-                color = GRAY
-
+            # Render text first to get its size
+            color = GOLD if is_selected else GRAY
             text = self.large_font.render(option, True, color)
             text_rect = text.get_rect(center=(self.screen_width // 2, menu_y + (i * 80)))
+
+            if is_selected:
+                # Draw selection box around text with padding
+                padding = 20
+                box_x = text_rect.x - padding
+                box_y = text_rect.y - padding
+                box_width = text_rect.width + (padding * 2)
+                box_height = text_rect.height + (padding * 2)
+                pygame.draw.rect(self.screen, (60, 50, 30), (box_x, box_y, box_width, box_height), border_radius=5)
+                pygame.draw.rect(self.screen, GOLD, (box_x, box_y, box_width, box_height), 3, border_radius=5)
+
             self.screen.blit(text, text_rect)
 
         # Footer
