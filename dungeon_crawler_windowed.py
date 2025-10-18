@@ -118,7 +118,11 @@ TILE_PATHS = {
     # Items
     'treasure': 'item/gold/gold_pile_10.png',
     'potion': 'item/potion/ruby_new.png',
-    'exit': 'dungeon/gateways/stone_stairs_down.png'
+    'exit': 'dungeon/gateways/stone_stairs_down.png',
+    # NPCs
+    'merchant': 'player/base/dwarf_male.png',
+    'quest_giver': 'player/base/elf_female.png',
+    'healer': 'player/base/human_female.png'
 }
 
 # 3x3 ASCII Art Sprites
@@ -300,6 +304,11 @@ class Player:
         self.inventory = []
         self.max_inventory_size = 20
 
+        # Quest tracking
+        self.active_quests = []
+        self.completed_quests = []
+        self.kill_count = 0  # Track total kills for quests
+
         # Give player class-specific starting equipment
         self._setup_starting_equipment()
 
@@ -432,6 +441,61 @@ class Player:
             self.inventory.append(item)
             return True
         return False
+
+# Quest system
+class Quest:
+    """Represents a quest that can be completed"""
+    def __init__(self, quest_type, description, goal, reward_gold, reward_exp, reward_item=None):
+        self.type = quest_type  # 'kill', 'collect_gold', 'reach_room', 'boss'
+        self.description = description
+        self.goal = goal  # Target number (kills, gold, room number)
+        self.progress = 0
+        self.completed = False
+        self.reward_gold = reward_gold
+        self.reward_exp = reward_exp
+        self.reward_item = reward_item
+
+    def update_progress(self, amount):
+        """Update quest progress"""
+        if not self.completed:
+            self.progress += amount
+            if self.progress >= self.goal:
+                self.completed = True
+                return True
+        return False
+
+    def get_progress_text(self):
+        """Get progress as text"""
+        return f"{self.progress}/{self.goal}"
+
+# NPC system
+class NPC:
+    """Represents a non-player character"""
+    def __init__(self, npc_type, name, x, y):
+        self.type = npc_type  # 'merchant', 'quest_giver', 'healer'
+        self.name = name
+        self.x = x
+        self.y = y
+        self.dialogue = []
+        self.quest = None
+        self.has_talked = False
+
+        # Set NPC-specific properties
+        if npc_type == 'merchant':
+            self.dialogue = [
+                f"Greetings, traveler! I'm {name}, a humble merchant.",
+                "I buy and sell wares. (Feature coming soon!)"
+            ]
+        elif npc_type == 'quest_giver':
+            self.dialogue = [
+                f"Ho there! I'm {name}.",
+                "I have a task that needs doing. Will you help?"
+            ]
+        elif npc_type == 'healer':
+            self.dialogue = [
+                f"Blessings upon you. I am {name}, a healer.",
+                "For 50 gold, I can restore your health fully."
+            ]
 
 # Loot generation system
 EQUIPMENT_PREFIXES = ['Rusty', 'Worn', 'Sturdy', 'Fine', 'Superior', 'Exceptional', 'Legendary']
@@ -731,6 +795,7 @@ class Room:
         self.monsters = []
         self.treasures = []
         self.potions = []
+        self.npcs = []
         self.exit_pos = None
         self.rooms = []
 
@@ -815,6 +880,12 @@ class Room:
         for _ in range(num_potions):
             self.add_random_item('potion', self.room_number)
 
+        # Add NPCs (1-2 per room, not in every room)
+        if random.random() < 0.4:  # 40% chance of NPC spawn
+            num_npcs = random.randint(1, 2)
+            for _ in range(num_npcs):
+                self.add_random_item('npc', self.room_number)
+
     def rooms_overlap(self, room1, room2):
         return (room1['x'] < room2['x'] + room2['width'] + 1 and
                 room1['x'] + room1['width'] + 1 > room2['x'] and
@@ -885,6 +956,17 @@ class Room:
                     self.treasures.append({'x': x, 'y': y})
                 elif item_type == 'potion':
                     self.potions.append({'x': x, 'y': y})
+                elif item_type == 'npc':
+                    # Randomly choose NPC type
+                    npc_type = random.choice(['merchant', 'quest_giver', 'healer'])
+                    npc_names = {
+                        'merchant': ['Gorin', 'Thrain', 'Borin', 'Dwalin'],
+                        'quest_giver': ['Elara', 'Lyra', 'Seraphina', 'Aeliana'],
+                        'healer': ['Sister Helena', 'Brother Marcus', 'Priestess Anna', 'Cleric John']
+                    }
+                    name = random.choice(npc_names[npc_type])
+                    npc = NPC(npc_type, name, x, y)
+                    self.npcs.append(npc)
                 return True
         return False
 
@@ -928,6 +1010,9 @@ class Room:
         for potion in self.potions:
             if potion['x'] == x and potion['y'] == y:
                 return True
+        for npc in self.npcs:
+            if npc.x == x and npc.y == y:
+                return True
         return False
 
     def is_walkable(self, x, y):
@@ -964,6 +1049,12 @@ class Room:
     def remove_potion(self, potion):
         if potion in self.potions:
             self.potions.remove(potion)
+
+    def get_npc_at(self, x, y):
+        for npc in self.npcs:
+            if npc.x == x and npc.y == y:
+                return npc
+        return None
 
     def update_visibility(self, player_x, player_y, vision_radius=10):
         """Update which tiles are currently visible from player position"""
@@ -1021,10 +1112,19 @@ class Room:
 
 class Game:
     def __init__(self):
-        # Get screen info and start in fullscreen
-        display_info = pygame.display.Info()
-        self.screen_width = display_info.current_w
-        self.screen_height = display_info.current_h
+        # Start in fullscreen by default (toggle with F11 for development)
+        self.fullscreen = True
+        if self.fullscreen:
+            self.screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+        else:
+            display_info = pygame.display.Info()
+            self.screen = pygame.display.set_mode((display_info.current_w, display_info.current_h))
+
+        pygame.display.set_caption("The Forsaken Depths")
+
+        # Get ACTUAL screen dimensions after creating the window
+        self.screen_width = self.screen.get_width()
+        self.screen_height = self.screen.get_height()
 
         # Calculate optimal sizes based on screen
         self.sidebar_width = max(400, int(self.screen_width * 0.25))
@@ -1035,21 +1135,17 @@ class Game:
         self.room_width = game_area_width // self.cell_size
         self.room_height = self.screen_height // self.cell_size
 
-        # Start in fullscreen by default (toggle with F11 for development)
-        self.fullscreen = True
-        if self.fullscreen:
-            self.screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
-        else:
-            self.screen = pygame.display.set_mode((self.screen_width, self.screen_height))
-
-        pygame.display.set_caption("Dungeon Crawler")
         self.clock = pygame.time.Clock()
 
         # Create fonts scaled to screen
         font_scale = self.screen_height / 1080  # Scale based on 1080p
         self.font = pygame.font.Font(None, int(28 * font_scale))
         self.large_font = pygame.font.Font(None, int(48 * font_scale))
+        self.title_font = pygame.font.Font(None, int(72 * font_scale))
         self.small_font = pygame.font.Font(None, int(22 * font_scale))
+
+        # Load screen images
+        self.load_screen_images()
 
         self.player = None  # Will be created after class selection
         self.current_room = None
@@ -1071,10 +1167,68 @@ class Game:
         self.selected_inventory_index = 0  # Currently selected inventory item
         self.viewing_equipment = True  # True = viewing equipment slots, False = viewing inventory
 
+        # Dialogue system
+        self.dialogue_mode = False
+        self.current_npc = None
+        self.dialogue_option_selected = 0
+
+        # Game state system
+        self.game_state = 'splash'  # splash, main_menu, class_selection, playing
+        self.splash_timer = 180  # Show splash for 3 seconds (60 FPS * 3)
+        self.main_menu_selected = 0  # 0 = Start, 1 = Options
+
         # Class selection system
-        self.class_selection_mode = True
+        self.class_selection_mode = False  # Changed to False, will be True when starting game
         self.available_classes = ['warrior', 'rogue', 'tank', 'berserker']
         self.selected_class_index = 0
+
+    def load_screen_images(self):
+        """Load and scale splash screen and menu background images to fill screen"""
+        try:
+            # Load splash screen
+            splash_img = pygame.image.load("screens/snailsoupsplashscreen.png").convert_alpha()
+            # Scale to fill screen while maintaining aspect ratio (crop if needed)
+            img_rect = splash_img.get_rect()
+            scale_x = self.screen_width / img_rect.width
+            scale_y = self.screen_height / img_rect.height
+            scale = max(scale_x, scale_y)  # Use max to fill screen completely
+            new_width = int(img_rect.width * scale)
+            new_height = int(img_rect.height * scale)
+            scaled = pygame.transform.scale(splash_img, (new_width, new_height))
+
+            # Center crop if image is larger than screen
+            if new_width > self.screen_width or new_height > self.screen_height:
+                x_offset = (new_width - self.screen_width) // 2
+                y_offset = (new_height - self.screen_height) // 2
+                self.splash_image = scaled.subsurface((x_offset, y_offset, self.screen_width, self.screen_height)).copy()
+            else:
+                self.splash_image = scaled
+        except Exception as e:
+            print(f"Could not load splash screen: {e}")
+            self.splash_image = None
+
+        try:
+            # Load menu background
+            menu_bg = pygame.image.load("screens/menu_background.png").convert()
+            # Scale to fill screen while maintaining aspect ratio (crop if needed)
+            img_rect = menu_bg.get_rect()
+            scale_x = self.screen_width / img_rect.width
+            scale_y = self.screen_height / img_rect.height
+            scale = max(scale_x, scale_y)  # Use max to fill screen completely
+            new_width = int(img_rect.width * scale)
+            new_height = int(img_rect.height * scale)
+            scaled = pygame.transform.scale(menu_bg, (new_width, new_height))
+
+            # Center crop if image is larger than screen
+            if new_width > self.screen_width or new_height > self.screen_height:
+                x_offset = (new_width - self.screen_width) // 2
+                y_offset = (new_height - self.screen_height) // 2
+                self.menu_background = scaled.subsurface((x_offset, y_offset, self.screen_width, self.screen_height)).copy()
+            else:
+                self.menu_background = scaled
+        except Exception as e:
+            print(f"Could not load menu background: {e}")
+            self.menu_background = None
 
     def new_room(self):
         self.current_room = Room(self.room_width, self.room_height, self.room_number)
@@ -1261,6 +1415,13 @@ class Game:
                 is_visible = self.current_room.visible[py_coord][px_coord]
                 if is_visible:  # Only show if visible
                     self.draw_tile('potion', px_coord, py_coord, is_visible)
+
+        # Draw NPCs
+        for npc in self.current_room.npcs:
+            if self.current_room.explored[npc.y][npc.x]:
+                is_visible = self.current_room.visible[npc.y][npc.x]
+                if is_visible:  # Only show if visible
+                    self.draw_tile(npc.type, npc.x, npc.y, is_visible)
 
         # Draw monsters
         for monster in self.current_room.monsters:
@@ -1646,6 +1807,144 @@ class Game:
             self.draw_text("W/S: Select Item  |  TAB: Switch to Equipment  |  E: Equip  |  I/ESC: Close",
                           box_x + 50, controls_y, GRAY, self.small_font)
 
+    def draw_splash_screen(self):
+        """Draw the Snail Soup Games splash screen"""
+        self.screen.fill(BLACK)
+
+        # Draw splash image if loaded
+        if self.splash_image:
+            self.screen.blit(self.splash_image, (0, 0))
+        else:
+            # Fallback to text if image not loaded
+            company_text = self.title_font.render("Snail Soup Games", True, CYAN)
+            company_rect = company_text.get_rect(center=(self.screen_width // 2, self.screen_height // 2))
+            self.screen.blit(company_text, company_rect)
+
+        # Fade effect based on timer
+        if self.splash_timer < 30:  # Fade out in last 0.5 seconds
+            alpha = int((self.splash_timer / 30) * 255)
+            fade_surface = pygame.Surface((self.screen_width, self.screen_height))
+            fade_surface.set_alpha(255 - alpha)
+            fade_surface.fill(BLACK)
+            self.screen.blit(fade_surface, (0, 0))
+
+    def draw_main_menu(self):
+        """Draw the main menu screen with background"""
+        self.screen.fill(BLACK)
+
+        # Draw background image if loaded
+        if self.menu_background:
+            self.screen.blit(self.menu_background, (0, 0))
+            # Add a semi-transparent dark overlay for better text visibility
+            overlay = pygame.Surface((self.screen_width, self.screen_height))
+            overlay.set_alpha(100)
+            overlay.fill(BLACK)
+            self.screen.blit(overlay, (0, 0))
+        else:
+            # Fallback gradient background if image not loaded
+            for i in range(0, self.screen_height, 4):
+                darkness = int(20 + (i / self.screen_height) * 40)
+                pygame.draw.line(self.screen, (darkness, darkness, darkness * 0.6),
+                               (0, i), (self.screen_width, i), 4)
+
+        # Game title
+        title_y = self.screen_height // 4
+        title_text = self.title_font.render("THE FORSAKEN DEPTHS", True, GOLD)
+        title_rect = title_text.get_rect(center=(self.screen_width // 2, title_y))
+
+        # Title shadow
+        shadow_text = self.title_font.render("THE FORSAKEN DEPTHS", True, (40, 30, 10))
+        shadow_rect = shadow_text.get_rect(center=(self.screen_width // 2 + 4, title_y + 4))
+        self.screen.blit(shadow_text, shadow_rect)
+        self.screen.blit(title_text, title_rect)
+
+        # Subtitle
+        subtitle_text = self.font.render("A Roguelike Dungeon Crawler", True, GRAY)
+        subtitle_rect = subtitle_text.get_rect(center=(self.screen_width // 2, title_y + 70))
+        self.screen.blit(subtitle_text, subtitle_rect)
+
+        # Menu options
+        menu_y = self.screen_height // 2 + 100
+        options = ['Start Game', 'Options']
+
+        for i, option in enumerate(options):
+            is_selected = self.main_menu_selected == i
+
+            if is_selected:
+                # Draw selection box
+                box_width = 300
+                box_height = 60
+                box_x = (self.screen_width - box_width) // 2
+                box_y = menu_y + (i * 80) - 10
+                pygame.draw.rect(self.screen, (60, 50, 30), (box_x, box_y, box_width, box_height), border_radius=5)
+                pygame.draw.rect(self.screen, GOLD, (box_x, box_y, box_width, box_height), 3, border_radius=5)
+                color = GOLD
+            else:
+                color = GRAY
+
+            text = self.large_font.render(option, True, color)
+            text_rect = text.get_rect(center=(self.screen_width // 2, menu_y + (i * 80)))
+            self.screen.blit(text, text_rect)
+
+        # Footer
+        footer_text = self.small_font.render("W/S: Select  |  ENTER: Choose  |  ESC: Quit", True, DARK_GRAY)
+        footer_rect = footer_text.get_rect(center=(self.screen_width // 2, self.screen_height - 50))
+        self.screen.blit(footer_text, footer_rect)
+
+    def draw_dialogue_screen(self):
+        """Draw the dialogue screen with NPC"""
+        # Semi-transparent overlay
+        overlay = pygame.Surface((self.screen_width, self.screen_height))
+        overlay.set_alpha(220)
+        overlay.fill((0, 0, 0))
+        self.screen.blit(overlay, (0, 0))
+
+        box_width = min(900, int(self.screen_width * 0.7))
+        box_height = min(600, int(self.screen_height * 0.6))
+        box_x = (self.screen_width - box_width) // 2
+        box_y = (self.screen_height - box_height) // 2
+
+        pygame.draw.rect(self.screen, (20, 20, 30), (box_x, box_y, box_width, box_height), border_radius=10)
+        pygame.draw.rect(self.screen, CYAN, (box_x, box_y, box_width, box_height), 3, border_radius=10)
+
+        # NPC Name and Type
+        npc = self.current_npc
+        title_surface = self.large_font.render(npc.name, True, GOLD)
+        title_rect = title_surface.get_rect(center=(self.screen_width // 2, box_y + 40))
+        self.screen.blit(title_surface, title_rect)
+
+        type_surface = self.font.render(f"[{npc.type.replace('_', ' ').title()}]", True, GRAY)
+        type_rect = type_surface.get_rect(center=(self.screen_width // 2, box_y + 75))
+        self.screen.blit(type_surface, type_rect)
+
+        # Dialogue text
+        dialogue_y = box_y + 120
+        for i, line in enumerate(npc.dialogue):
+            self.draw_text(line, box_x + 50, dialogue_y + (i * 35), WHITE, self.font)
+
+        # Options
+        options_y = box_y + box_height - 200
+        pygame.draw.line(self.screen, GRAY, (box_x + 20, options_y - 10), (box_x + box_width - 20, options_y - 10), 2)
+
+        options = []
+        if npc.type == 'merchant':
+            options = ['[1] Browse Goods', '[2] Leave']
+        elif npc.type == 'quest_giver':
+            options = ['[1] Accept Quest', '[2] Maybe Later']
+        elif npc.type == 'healer':
+            options = ['[1] Heal (50 Gold)', '[2] No Thanks']
+
+        for i, option in enumerate(options):
+            is_selected = self.dialogue_option_selected == i
+            color = YELLOW if is_selected else WHITE
+            prefix = "> " if is_selected else "  "
+            self.draw_text(prefix + option, box_x + 70, options_y + 20 + (i * 45), color, self.font)
+
+        # Controls
+        controls_y = box_y + box_height - 50
+        self.draw_text("W/S: Select  |  ENTER: Choose  |  ESC: Leave",
+                      box_x + 50, controls_y, GRAY, self.small_font)
+
     def get_enemy_art(self, enemy_type):
         if enemy_type == 'G':
             return [
@@ -1693,44 +1992,64 @@ class Game:
                 self.running = False
 
             if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_ESCAPE:
-                    if self.inventory_mode:
-                        self.inventory_mode = False
-                    elif not self.class_selection_mode:
+                # Global controls
+                if event.key == pygame.K_F11:
+                    self.toggle_fullscreen()
+
+                # State-specific controls
+                if self.game_state == 'splash':
+                    # Skip splash on any key
+                    self.game_state = 'main_menu'
+                    self.splash_timer = 0
+                elif self.game_state == 'main_menu':
+                    if event.key == pygame.K_ESCAPE:
                         self.running = False
                     else:
-                        self.running = False
-                elif event.key == pygame.K_F11:
-                    self.toggle_fullscreen()
-                elif event.key == pygame.K_i:
-                    if not self.combat_mode and not self.class_selection_mode:
-                        self.inventory_mode = not self.inventory_mode
-                        if self.inventory_mode:
-                            # Reset selection when opening
-                            self.selected_slot = 'helmet'
-                            self.selected_inventory_index = 0
-                            self.viewing_equipment = True
-
-                if self.class_selection_mode:
-                    self.handle_class_selection_input(event.key)
-                elif self.inventory_mode:
-                    self.handle_inventory_input(event.key)
-                elif self.combat_mode:
-                    self.handle_combat_input(event.key)
-                else:
-                    # Add key to held keys
-                    self.keys_held.add(event.key)
-
-                    # Handle non-movement keys immediately
-                    if event.key == pygame.K_p:
-                        if self.player.potions > 0:
-                            self.player.potions -= 1
-                            healed = self.player.heal(50)
-                            self.message = f"Healed {healed} HP!"
-                            self.message_timer = 120
+                        self.handle_main_menu_input(event.key)
+                elif self.game_state == 'class_selection':
+                    if event.key == pygame.K_ESCAPE:
+                        self.game_state = 'main_menu'
+                        self.class_selection_mode = False
+                    else:
+                        self.handle_class_selection_input(event.key)
+                elif self.game_state == 'playing':
+                    if event.key == pygame.K_ESCAPE:
+                        if self.dialogue_mode:
+                            self.dialogue_mode = False
+                            self.current_npc = None
+                        elif self.inventory_mode:
+                            self.inventory_mode = False
                         else:
-                            self.message = "No potions left!"
-                            self.message_timer = 120
+                            self.running = False
+                    elif event.key == pygame.K_i:
+                        if not self.combat_mode:
+                            self.inventory_mode = not self.inventory_mode
+                            if self.inventory_mode:
+                                # Reset selection when opening
+                                self.selected_slot = 'helmet'
+                                self.selected_inventory_index = 0
+                                self.viewing_equipment = True
+
+                    if self.dialogue_mode:
+                        self.handle_dialogue_input(event.key)
+                    elif self.inventory_mode:
+                        self.handle_inventory_input(event.key)
+                    elif self.combat_mode:
+                        self.handle_combat_input(event.key)
+                    else:
+                        # Add key to held keys
+                        self.keys_held.add(event.key)
+
+                        # Handle non-movement keys immediately
+                        if event.key == pygame.K_p:
+                            if self.player.potions > 0:
+                                self.player.potions -= 1
+                                healed = self.player.heal(50)
+                                self.message = f"Healed {healed} HP!"
+                                self.message_timer = 120
+                            else:
+                                self.message = "No potions left!"
+                                self.message_timer = 120
 
             if event.type == pygame.KEYUP:
                 # Remove key from held keys
@@ -1826,7 +2145,58 @@ class Game:
             selected_class = self.available_classes[self.selected_class_index]
             self.player = Player(selected_class)
             self.class_selection_mode = False
+            self.game_state = 'playing'
             self.new_room()
+
+    def handle_main_menu_input(self, key):
+        """Handle keyboard input in main menu"""
+        if key == pygame.K_w or key == pygame.K_UP:
+            self.main_menu_selected = (self.main_menu_selected - 1) % 2
+        elif key == pygame.K_s or key == pygame.K_DOWN:
+            self.main_menu_selected = (self.main_menu_selected + 1) % 2
+        elif key == pygame.K_RETURN or key == pygame.K_SPACE:
+            if self.main_menu_selected == 0:  # Start Game
+                self.game_state = 'class_selection'
+                self.class_selection_mode = True
+            elif self.main_menu_selected == 1:  # Options
+                # TODO: Add options screen
+                self.message = "Options coming soon!"
+                self.message_timer = 120
+
+    def handle_dialogue_input(self, key):
+        """Handle keyboard input in dialogue screen"""
+        npc = self.current_npc
+        max_options = 2  # Most NPCs have 2 options
+
+        if key == pygame.K_w or key == pygame.K_UP:
+            self.dialogue_option_selected = (self.dialogue_option_selected - 1) % max_options
+        elif key == pygame.K_s or key == pygame.K_DOWN:
+            self.dialogue_option_selected = (self.dialogue_option_selected + 1) % max_options
+        elif key == pygame.K_RETURN or key == pygame.K_SPACE:
+            # Handle option selection
+            if self.dialogue_option_selected == 0:
+                # Option 1 - Main action
+                if npc.type == 'merchant':
+                    self.message = "Merchant shop coming soon!"
+                    self.message_timer = 120
+                elif npc.type == 'quest_giver':
+                    self.message = "Quest accepted! (Quest system in progress)"
+                    self.message_timer = 120
+                elif npc.type == 'healer':
+                    if self.player.gold >= 50:
+                        self.player.gold -= 50
+                        self.player.hp = self.player.max_hp
+                        self.message = "You feel refreshed! HP fully restored."
+                        self.message_timer = 120
+                    else:
+                        self.message = "Not enough gold!"
+                        self.message_timer = 120
+                self.dialogue_mode = False
+                self.current_npc = None
+            else:
+                # Option 2 - Leave
+                self.dialogue_mode = False
+                self.current_npc = None
 
     def handle_inventory_input(self, key):
         """Handle keyboard input in inventory screen"""
@@ -1893,6 +2263,12 @@ class Game:
             self.new_room()
             return
 
+        # Check for NPCs (opens dialogue)
+        npc = self.current_room.get_npc_at(new_x, new_y)
+        if npc:
+            self.open_dialogue(npc)
+            return
+
         # Check for monsters
         monster_pos = self.current_room.get_monster_at(new_x, new_y)
         if monster_pos:
@@ -1925,6 +2301,13 @@ class Game:
         else:
             self.message = "Can't walk through walls!"
             self.message_timer = 60
+
+    def open_dialogue(self, npc):
+        """Open dialogue screen with NPC"""
+        self.current_npc = npc
+        self.dialogue_mode = True
+        self.dialogue_option_selected = 0
+        npc.has_talked = True
 
     def start_combat(self, monster_pos):
         # Use the pre-initialized monster instance
@@ -2066,11 +2449,21 @@ class Game:
             self.clock.tick(FPS)
             self.handle_events()
 
-            if self.class_selection_mode:
+            # State-based rendering and updates
+            if self.game_state == 'splash':
+                # Splash screen
+                self.draw_splash_screen()
+                self.splash_timer -= 1
+                if self.splash_timer <= 0:
+                    self.game_state = 'main_menu'
+            elif self.game_state == 'main_menu':
+                # Main menu
+                self.draw_main_menu()
+            elif self.game_state == 'class_selection':
                 # Class selection screen - no game updates
                 self.screen.fill(BLACK)
                 self.draw_class_selection_screen()
-            else:
+            elif self.game_state == 'playing':
                 # Normal gameplay
                 self.update_movement()  # Handle continuous movement
                 self.update_enemies()  # Update enemy AI and movement
@@ -2091,6 +2484,9 @@ class Game:
 
                 if self.inventory_mode:
                     self.draw_inventory_screen()
+
+                if self.dialogue_mode:
+                    self.draw_dialogue_screen()
 
             pygame.display.flip()
 
