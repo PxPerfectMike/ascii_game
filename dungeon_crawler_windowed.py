@@ -1139,10 +1139,27 @@ class Game:
 
         # Create fonts scaled to screen
         font_scale = self.screen_height / 1080  # Scale based on 1080p
-        self.font = pygame.font.Font(None, int(28 * font_scale))
-        self.large_font = pygame.font.Font(None, int(48 * font_scale))
-        self.title_font = pygame.font.Font(None, int(72 * font_scale))
-        self.small_font = pygame.font.Font(None, int(22 * font_scale))
+
+        # Load custom fonts
+        try:
+            # MetalMania for titles and headers (gothic/metal style)
+            self.title_font = pygame.font.Font("fonts/header_and_title/MetalMania-Regular.ttf", int(96 * font_scale))
+            self.large_font = pygame.font.Font("fonts/header_and_title/MetalMania-Regular.ttf", int(56 * font_scale))
+
+            # SpecialElite for body text (dialogue, descriptions) - using UI font instead of Bytesized
+            self.font = pygame.font.Font("fonts/ui/SpecialElite-Regular.ttf", int(26 * font_scale))
+
+            # SpecialElite for UI elements (menus, stats, controls)
+            self.ui_font = pygame.font.Font("fonts/ui/SpecialElite-Regular.ttf", int(24 * font_scale))
+            self.small_font = pygame.font.Font("fonts/ui/SpecialElite-Regular.ttf", int(20 * font_scale))
+        except Exception as e:
+            print(f"Could not load custom fonts: {e}")
+            # Fallback to default fonts
+            self.font = pygame.font.Font(None, int(28 * font_scale))
+            self.large_font = pygame.font.Font(None, int(48 * font_scale))
+            self.title_font = pygame.font.Font(None, int(72 * font_scale))
+            self.ui_font = pygame.font.Font(None, int(24 * font_scale))
+            self.small_font = pygame.font.Font(None, int(22 * font_scale))
 
         # Load screen images
         self.load_screen_images()
@@ -1687,14 +1704,14 @@ class Game:
             name_surface = self.large_font.render(info['name'], True, name_color if is_selected else info['color'])
             self.screen.blit(name_surface, (box_x + 20, box_y + 15))
 
-            # Stats
-            stat_y = box_y + 60
+            # Stats (increased spacing from class name)
+            stat_y = box_y + 75
             stat_color = BLACK if is_selected else WHITE
             self.draw_text(f"HP: {info['hp']}  |  ATK: {info['attack']}  |  DEF: {info['defense']}  |  Speed: {info['speed']}",
                           box_x + 20, stat_y, stat_color, self.font)
 
             # Description
-            desc_y = box_y + 95
+            desc_y = box_y + 110
             desc_color = (20, 20, 20) if is_selected else GRAY
             self.draw_text(info['description'], box_x + 20, desc_y, desc_color, self.small_font)
 
@@ -1859,8 +1876,8 @@ class Game:
         self.screen.blit(title_text, title_rect)
 
         # Subtitle
-        subtitle_text = self.font.render("A Roguelike Dungeon Crawler", True, GRAY)
-        subtitle_rect = subtitle_text.get_rect(center=(self.screen_width // 2, title_y + 70))
+        subtitle_text = self.ui_font.render("A Roguelike Dungeon Crawler", True, GRAY)
+        subtitle_rect = subtitle_text.get_rect(center=(self.screen_width // 2, title_y + 80))
         self.screen.blit(subtitle_text, subtitle_rect)
 
         # Menu options
@@ -1872,7 +1889,7 @@ class Game:
 
             # Render text first to get its size
             color = GOLD if is_selected else GRAY
-            text = self.large_font.render(option, True, color)
+            text = self.ui_font.render(option, True, color)
             text_rect = text.get_rect(center=(self.screen_width // 2, menu_y + (i * 80)))
 
             if is_selected:
