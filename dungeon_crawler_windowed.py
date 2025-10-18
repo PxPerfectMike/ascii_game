@@ -1470,7 +1470,12 @@ class Game:
         pygame.draw.line(self.screen, WHITE, (sidebar_x, 0), (sidebar_x, self.screen_height), 2)
 
         y_offset = 20
-        self.draw_text("DUNGEON CRAWLER", sidebar_x + 20, y_offset, GOLD, self.large_font)
+        # Center the title text in the sidebar
+        title_text = "HERO STATUS"
+        title_surface = self.large_font.render(title_text, True, GOLD)
+        title_width = title_surface.get_width()
+        title_x = sidebar_x + (self.sidebar_width - title_width) // 2
+        self.screen.blit(title_surface, (title_x, y_offset))
         y_offset += 60
 
         # Player Stats Section
