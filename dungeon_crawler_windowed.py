@@ -321,8 +321,40 @@ class Player:
         self.completed_quests = []
         self.kill_count = 0  # Track total kills for quests
 
+        # Action Point Combat System
+        self.base_ap = 5  # Base action points per turn
+        self.current_ap = 5  # Available AP this turn
+        self.reserved_ap = 0  # Banked AP from previous turn
+        self.ap_attack = 0  # AP allocated to attack this turn
+        self.ap_defense = 0  # AP allocated to defense this turn
+        self.ap_reserve = 0  # AP to reserve for next turn
+
+        # Class-specific AP modifiers
+        self.attack_multiplier = 1.0  # Damage per attack AP
+        self.defense_multiplier = 1.0  # Damage blocked per defense AP
+        self._setup_class_ap_bonuses()
+
         # Give player class-specific starting equipment
         self._setup_starting_equipment()
+
+    def _setup_class_ap_bonuses(self):
+        """Set up class-specific AP bonuses and multipliers"""
+        if self.character_class == 'warrior':
+            self.base_ap = 5
+            self.attack_multiplier = 1.0
+            self.defense_multiplier = 1.5  # Warriors are better at defense
+        elif self.character_class == 'rogue':
+            self.base_ap = 6  # Rogues get more AP
+            self.attack_multiplier = 1.2  # Rogues hit harder
+            self.defense_multiplier = 0.8  # But defend less
+        elif self.character_class == 'tank':
+            self.base_ap = 4  # Tanks are slower
+            self.attack_multiplier = 0.8  # Weaker attacks
+            self.defense_multiplier = 2.0  # Excellent defense
+        elif self.character_class == 'berserker':
+            self.base_ap = 5
+            self.attack_multiplier = 1.3  # High damage
+            self.defense_multiplier = 0.7  # Poor defense
 
     def _setup_starting_equipment(self):
         """Set up class-specific starting equipment"""
@@ -371,6 +403,38 @@ class Player:
         old_hp = self.hp
         self.hp = min(self.max_hp, self.hp + amount)
         return self.hp - old_hp
+
+    def reset_ap_for_turn(self):
+        """Reset AP at the start of a new combat turn"""
+        self.current_ap = self.base_ap + self.reserved_ap
+        self.reserved_ap = 0
+        self.ap_attack = 0
+        self.ap_defense = 0
+        self.ap_reserve = 0
+
+    def allocate_ap(self, attack=0, defense=0, reserve=0):
+        """Allocate action points for this turn"""
+        total = attack + defense + reserve
+        if total <= self.current_ap:
+            self.ap_attack = attack
+            self.ap_defense = defense
+            self.ap_reserve = reserve
+            return True
+        return False
+
+    def get_attack_damage(self):
+        """Calculate total attack damage based on AP allocation"""
+        base_damage = self.ap_attack * self.attack
+        return int(base_damage * self.attack_multiplier)
+
+    def get_defense_value(self):
+        """Calculate total defense value based on AP allocation"""
+        base_defense = self.ap_defense * self.defense
+        return int(base_defense * self.defense_multiplier)
+
+    def finalize_turn(self):
+        """End turn and bank reserved AP"""
+        self.reserved_ap = min(10, self.ap_reserve)  # Max 10 reserved AP
 
     def gain_exp(self, amount):
         self.exp += amount
@@ -710,6 +774,95 @@ class Monster:
         self.gold_reward = random.randint(gold_range[0], gold_range[1]) + (level * 2)
         self.speed = stats['speed']  # Movement speed multiplier
         self.move_delay = max(4, int(8 / self.speed))  # Frames between moves
+
+        # Action Point Combat System
+        self.base_ap = 4  # Base AP for monsters
+        self.current_ap = 4
+        self.reserved_ap = 0
+        self.ap_attack = 0
+        self.ap_defense = 0
+        self.ap_reserve = 0
+        self.attack_multiplier = 1.0
+        self.defense_multiplier = 1.0
+        self.ai_strategy = 'balanced'  # AI behavior pattern
+        self._setup_ai_strategy()
+
+    def _setup_ai_strategy(self):
+        """Set up AI combat strategy based on monster tier"""
+        if self.tier == 'tier1':
+            self.ai_strategy = 'aggressive'  # Goblins attack more
+        elif self.tier == 'tier2':
+            self.ai_strategy = 'balanced'  # Orcs are balanced
+        elif self.tier == 'tier3':
+            self.ai_strategy = 'defensive'  # Skeletons defend more
+        elif self.tier == 'tier4':
+            self.ai_strategy = 'strategic'  # Dragons bank AP for big moves
+
+    def reset_ap_for_turn(self):
+        """Reset AP at the start of a new combat turn"""
+        self.current_ap = self.base_ap + self.reserved_ap
+        self.reserved_ap = 0
+        self.ap_attack = 0
+        self.ap_defense = 0
+        self.ap_reserve = 0
+
+    def allocate_ap_ai(self, player_hp_percent, my_hp_percent):
+        """AI decides how to allocate AP based on strategy and situation"""
+        import random
+
+        if self.ai_strategy == 'aggressive':
+            # 60% attack, 25% defense, 15% reserve
+            attack_ratio = 0.6 + random.uniform(-0.1, 0.1)
+            defense_ratio = 0.25
+        elif self.ai_strategy == 'balanced':
+            # 45% attack, 40% defense, 15% reserve
+            attack_ratio = 0.45
+            defense_ratio = 0.40
+        elif self.ai_strategy == 'defensive':
+            # 30% attack, 55% defense, 15% reserve
+            attack_ratio = 0.30
+            defense_ratio = 0.55
+        elif self.ai_strategy == 'strategic':
+            # Dragons: Build up reserves then unleash
+            if self.reserved_ap >= 6:
+                attack_ratio = 0.80  # Big attack with stored AP
+                defense_ratio = 0.20
+            else:
+                attack_ratio = 0.20  # Bank AP
+                defense_ratio = 0.20
+        else:
+            attack_ratio = 0.45
+            defense_ratio = 0.40
+
+        # Adjust based on health
+        if my_hp_percent < 0.3:
+            # Low health = more defensive
+            defense_ratio += 0.2
+            attack_ratio -= 0.2
+
+        # Allocate AP
+        attack_ap = max(0, int(self.current_ap * attack_ratio))
+        defense_ap = max(0, int(self.current_ap * defense_ratio))
+        reserve_ap = self.current_ap - attack_ap - defense_ap
+
+        self.ap_attack = attack_ap
+        self.ap_defense = defense_ap
+        self.ap_reserve = reserve_ap
+
+    def get_attack_damage(self):
+        """Calculate total attack damage based on AP allocation"""
+        base_damage = self.ap_attack * self.attack
+        return int(base_damage * self.attack_multiplier)
+
+    def get_defense_value(self):
+        """Calculate total defense value based on AP allocation"""
+        # Monsters use attack stat for defense calculation too
+        base_defense = self.ap_defense * (self.attack // 2)
+        return int(base_defense * self.defense_multiplier)
+
+    def finalize_turn(self):
+        """End turn and bank reserved AP"""
+        self.reserved_ap = min(10, self.ap_reserve)
 
     def take_damage(self, damage):
         self.hp -= damage
@@ -1190,8 +1343,14 @@ class Game:
         self.message = "Welcome! Find the exit to progress."
         self.combat_mode = False
         self.current_enemy = None
+        self.current_enemy_data = None
         self.message_timer = 0
         self.animation_frame = 0
+
+        # AP Combat System state
+        self.combat_phase = 'allocating'  # allocating, resolving, ended
+        self.combat_messages = []  # Messages to show during resolution
+        self.resolution_timer = 0  # For showing resolution animations
 
         # Movement system
         self.move_timer = 0
@@ -1509,6 +1668,14 @@ class Game:
         if fill_width > 0:
             pygame.draw.rect(self.screen, CYAN, (x, y, fill_width, height))
 
+    def draw_ap_bar(self, x, y, width, height, allocated, maximum, color):
+        """Draw an AP allocation bar"""
+        pygame.draw.rect(self.screen, DARK_GRAY, (x, y, width, height))
+        pygame.draw.rect(self.screen, WHITE, (x, y, width, height), 2)
+        if allocated > 0 and maximum > 0:
+            fill_width = int((allocated / maximum) * width)
+            pygame.draw.rect(self.screen, color, (x, y, fill_width, height))
+
     def draw_sprite_3x3(self, sprite_name, base_x, base_y, is_visible=True):
         """Draw a 3x3 character sprite at the given position"""
         if sprite_name not in SPRITES:
@@ -1813,41 +1980,64 @@ class Game:
             self.screen.blit(text_surface, text_rect)
         y += len(enemy_art) * 20 + 30
 
+        # Enemy stats
         self.draw_text(f"{self.current_enemy.name} (Level {self.current_enemy.level})", box_x + 40, y, RED)
         y += 30
         self.draw_hp_bar(box_x + 40, y, box_width - 80, 25, self.current_enemy.hp, self.current_enemy.max_hp, BRIGHT_RED)
         self.draw_text(f"{self.current_enemy.hp}/{self.current_enemy.max_hp}", box_x + 50, y + 3, WHITE, self.small_font)
-        self.draw_text(f"ATK: {self.current_enemy.attack}", box_x + box_width - 150, y + 3, ORANGE, self.small_font)
-        y += 50
+        y += 40
 
+        # Player stats
         self.draw_text(f"You (Level {self.player.level})", box_x + 40, y, YELLOW)
         y += 30
         self.draw_hp_bar(box_x + 40, y, box_width - 80, 25, self.player.hp, self.player.max_hp, GREEN)
         self.draw_text(f"{self.player.hp}/{self.player.max_hp}", box_x + 50, y + 3, WHITE, self.small_font)
-        self.draw_text(f"ATK: {self.player.attack}", box_x + box_width - 220, y + 3, ORANGE, self.small_font)
-        self.draw_text(f"DEF: {self.player.defense}", box_x + box_width - 150, y + 3, BLUE, self.small_font)
         y += 50
 
-        self.draw_text("A - Attack     R - Run     P - Use Potion", box_x + 40, y + 20, WHITE)
+        # --- AP ALLOCATION UI ---
+        if self.combat_phase == 'allocating':
+            # Show current AP available
+            ap_text = f"ACTION POINTS: {self.player.current_ap}"
+            if self.player.reserved_ap > 0:
+                ap_text += f" (+ {self.player.reserved_ap} banked)"
+            self.draw_text(ap_text, box_x + 40, y, CYAN, self.font)
+            y += 35
 
-        if self.message:
-            y += 60
-            words = self.message.split()
-            lines = []
-            current_line = []
-            for word in words:
-                test_line = ' '.join(current_line + [word])
-                if len(test_line) > 50:
-                    if current_line:
-                        lines.append(' '.join(current_line))
-                    current_line = [word]
-                else:
-                    current_line.append(word)
-            if current_line:
-                lines.append(' '.join(current_line))
+            # Attack allocation bar
+            bar_width = box_width - 80
+            self.draw_text("ATTACK:", box_x + 40, y, ORANGE)
+            y += 25
+            self.draw_ap_bar(box_x + 40, y, bar_width, 20, self.player.ap_attack, self.player.current_ap, ORANGE)
+            self.draw_text(f"{self.player.ap_attack} AP", box_x + 50, y + 2, WHITE, self.small_font)
+            y += 30
 
-            for i, line in enumerate(lines[:3]):
-                self.draw_text(line, box_x + 40, y + (i * 22), YELLOW, self.small_font)
+            # Defense allocation bar
+            self.draw_text("DEFENSE:", box_x + 40, y, BLUE)
+            y += 25
+            self.draw_ap_bar(box_x + 40, y, bar_width, 20, self.player.ap_defense, self.player.current_ap, BLUE)
+            self.draw_text(f"{self.player.ap_defense} AP", box_x + 50, y + 2, WHITE, self.small_font)
+            y += 30
+
+            # Reserve allocation bar
+            self.draw_text("RESERVE:", box_x + 40, y, PURPLE)
+            y += 25
+            self.draw_ap_bar(box_x + 40, y, bar_width, 20, self.player.ap_reserve, self.player.current_ap, PURPLE)
+            self.draw_text(f"{self.player.ap_reserve} AP", box_x + 50, y + 2, WHITE, self.small_font)
+            y += 40
+
+            # Controls
+            self.draw_text("W/S: Attack  |  A/D: Defense  |  Q/E: Reserve", box_x + 40, y, GRAY, self.small_font)
+            y += 20
+            self.draw_text("SPACE: Confirm & Execute Turn", box_x + 40, y, GOLD, self.small_font)
+
+        # Show combat messages (resolution phase)
+        if self.combat_messages:
+            y += 30
+            for i, msg in enumerate(self.combat_messages[:6]):
+                color = YELLOW if "You" in msg or "VICTORY" in msg or "LEVEL" in msg else WHITE
+                if "---" in msg:
+                    continue
+                self.draw_text(msg, box_x + 40, y + (i * 22), color, self.small_font)
 
     def draw_class_selection_screen(self):
         """Draw the character class selection screen"""
@@ -2465,12 +2655,47 @@ class Game:
             monster.display_y += (target_y - monster.display_y) * monster.interpolation_speed
 
     def handle_combat_input(self, key):
-        if key == pygame.K_a:
-            self.combat_round('a')
-        elif key == pygame.K_r:
-            self.combat_round('r')
-        elif key == pygame.K_p:
-            self.combat_round('p')
+        """Handle AP allocation during combat"""
+        if self.combat_phase != 'allocating':
+            return  # Can only allocate during allocation phase
+
+        # Controls: W/S for attack, A/D for defense, Q/E for reserve
+        if key == pygame.K_w:
+            # Increase attack
+            if self.player.ap_attack < self.player.current_ap - self.player.ap_defense - self.player.ap_reserve:
+                self.player.ap_attack += 1
+        elif key == pygame.K_s:
+            # Decrease attack
+            if self.player.ap_attack > 0:
+                self.player.ap_attack -= 1
+
+        elif key == pygame.K_d:
+            # Increase defense
+            if self.player.ap_defense < self.player.current_ap - self.player.ap_attack - self.player.ap_reserve:
+                self.player.ap_defense += 1
+        elif key == pygame.K_a:
+            # Decrease defense
+            if self.player.ap_defense > 0:
+                self.player.ap_defense -= 1
+
+        elif key == pygame.K_e:
+            # Increase reserve
+            if self.player.ap_reserve < self.player.current_ap - self.player.ap_attack - self.player.ap_defense:
+                self.player.ap_reserve += 1
+        elif key == pygame.K_q:
+            # Decrease reserve
+            if self.player.ap_reserve > 0:
+                self.player.ap_reserve -= 1
+
+        elif key == pygame.K_SPACE or key == pygame.K_RETURN:
+            # Confirm allocation and resolve turn
+            total = self.player.ap_attack + self.player.ap_defense + self.player.ap_reserve
+            if total == self.player.current_ap:
+                self.combat_phase = 'resolving'
+                self.resolve_combat_turn()
+            else:
+                self.message = f"Must allocate all {self.player.current_ap} AP!"
+                self.message_timer = 60
 
     def handle_class_selection_input(self, key):
         """Handle keyboard input in class selection screen for 2x2 grid"""
@@ -2712,85 +2937,97 @@ class Game:
         self.current_enemy = monster_pos['instance']
         self.current_enemy_data = monster_pos  # Store reference for removal later
         self.combat_mode = True
-        self.message = f"A {self.current_enemy.name} blocks your path!"
-        self.message_timer = 180
+        self.combat_phase = 'allocating'
 
-    def combat_round(self, action):
+        # Reset AP for both combatants
+        self.player.reset_ap_for_turn()
+        self.current_enemy.reset_ap_for_turn()
+
+        self.message = f"A {self.current_enemy.name} appears! Allocate your Action Points!"
+        self.message_timer = 180
+        self.combat_messages = []
+
+    def resolve_combat_turn(self):
+        """Resolve a turn of AP-based combat"""
         enemy = self.current_enemy
 
-        if action == 'a':  # Attack
-            damage = random.randint(self.player.attack - 3, self.player.attack + 3)
-            enemy.take_damage(damage)
-            self.message = f"You deal {damage} damage!"
+        # Enemy AI allocates its AP
+        player_hp_percent = self.player.hp / self.player.max_hp
+        enemy_hp_percent = enemy.hp / enemy.max_hp
+        enemy.allocate_ap_ai(player_hp_percent, enemy_hp_percent)
 
-            if not enemy.is_alive():
-                self.player.gain_exp(enemy.exp_reward)
-                self.player.gold += enemy.gold_reward
-                self.message = f"Victory! +{enemy.exp_reward} EXP, +{enemy.gold_reward} gold!"
+        # Calculate damage values
+        player_attack_damage = self.player.get_attack_damage()
+        player_defense_value = self.player.get_defense_value()
+        enemy_attack_damage = enemy.get_attack_damage()
+        enemy_defense_value = enemy.get_defense_value()
 
-                # Chance to drop loot (30% base, higher for stronger enemies)
-                tier_drop_chance = {'tier1': 0.3, 'tier2': 0.45, 'tier3': 0.6, 'tier4': 0.8}
-                drop_chance = tier_drop_chance.get(enemy.tier, 0.3)
+        # Resolve damage (simultaneous)
+        damage_to_enemy = max(0, player_attack_damage - enemy_defense_value)
+        damage_to_player = max(0, enemy_attack_damage - player_defense_value)
 
-                if random.random() < drop_chance:
-                    loot_item = generate_loot_item(self.room_number, enemy.tier)
-                    if self.player.add_to_inventory(loot_item):
-                        self.message += f" Found {loot_item.name}!"
-                    else:
-                        self.message += " (Inventory full, loot lost!)"
+        # Apply damage
+        enemy.take_damage(damage_to_enemy)
+        self.player.hp -= damage_to_player
 
-                if self.player.exp == 0:  # Just leveled up
-                    self.message += " LEVEL UP!"
+        # Build combat messages
+        self.combat_messages = []
 
-                self.message_timer = 180
-                self.combat_mode = False
+        # Show allocations
+        self.combat_messages.append(f"You: {self.player.ap_attack} ATK, {self.player.ap_defense} DEF, {self.player.ap_reserve} RSV")
+        self.combat_messages.append(f"{enemy.name}: {enemy.ap_attack} ATK, {enemy.ap_defense} DEF, {enemy.ap_reserve} RSV")
+        self.combat_messages.append("---")
 
-                # Remove the defeated monster from room
-                self.current_room.remove_monster(self.current_enemy_data)
-                return
+        # Show damage dealt
+        if damage_to_enemy > 0:
+            self.combat_messages.append(f"You deal {damage_to_enemy} damage!")
+        else:
+            self.combat_messages.append("Enemy blocked your attack!")
 
-            # Enemy attacks back
-            enemy_damage = random.randint(enemy.attack - 2, enemy.attack + 2)
-            actual_damage = self.player.take_damage(enemy_damage)
-            self.message += f" {enemy.name} deals {actual_damage} damage!"
-            self.message_timer = 180
+        if damage_to_player > 0:
+            self.combat_messages.append(f"{enemy.name} deals {damage_to_player} damage!")
+        else:
+            self.combat_messages.append("You blocked the attack!")
 
-            if self.player.hp <= 0:
-                self.game_over()
-                return
+        # Finalize turn (bank reserved AP)
+        self.player.finalize_turn()
+        enemy.finalize_turn()
 
-        elif action == 'r':  # Run
-            if random.random() < 0.5:
-                self.message = "You escaped!"
-                self.message_timer = 120
-                self.combat_mode = False
-                # Enemy will stop chasing if player gets out of range
-                # (handled by Monster.update() which checks give_up_distance)
-            else:
-                enemy_damage = random.randint(enemy.attack - 2, enemy.attack + 2)
-                actual_damage = self.player.take_damage(enemy_damage)
-                self.message = f"Failed to escape! {enemy.name} deals {actual_damage} damage!"
-                self.message_timer = 180
+        # Check for victory/defeat
+        if not enemy.is_alive():
+            self.player.gain_exp(enemy.exp_reward)
+            self.player.gold += enemy.gold_reward
+            self.combat_messages.append("---")
+            self.combat_messages.append(f"VICTORY! +{enemy.exp_reward} EXP, +{enemy.gold_reward} gold!")
 
-                if self.player.hp <= 0:
-                    self.game_over()
+            # Chance to drop loot
+            tier_drop_chance = {'tier1': 0.3, 'tier2': 0.45, 'tier3': 0.6, 'tier4': 0.8}
+            drop_chance = tier_drop_chance.get(enemy.tier, 0.3)
 
-        elif action == 'p':  # Potion
-            if self.player.potions > 0:
-                self.player.potions -= 1
-                healed = self.player.heal(50)
-                self.message = f"Healed {healed} HP!"
+            if random.random() < drop_chance:
+                loot_item = generate_loot_item(self.room_number, enemy.tier)
+                if self.player.add_to_inventory(loot_item):
+                    self.combat_messages.append(f"Found {loot_item.name}!")
+                else:
+                    self.combat_messages.append("Inventory full, loot lost!")
 
-                enemy_damage = random.randint(enemy.attack - 2, enemy.attack + 2)
-                actual_damage = self.player.take_damage(enemy_damage)
-                self.message += f" {enemy.name} deals {actual_damage} damage!"
-                self.message_timer = 180
+            if self.player.exp == 0:  # Just leveled up
+                self.combat_messages.append("LEVEL UP!")
 
-                if self.player.hp <= 0:
-                    self.game_over()
-            else:
-                self.message = "No potions left!"
-                self.message_timer = 120
+            self.message_timer = 240
+            self.combat_mode = False
+            self.current_room.remove_monster(self.current_enemy_data)
+            return
+
+        if self.player.hp <= 0:
+            self.game_over()
+            return
+
+        # Prepare for next turn
+        self.player.reset_ap_for_turn()
+        enemy.reset_ap_for_turn()
+        self.combat_phase = 'allocating'
+        self.message = "Allocate your Action Points!"
 
     def game_over(self):
         self.screen.fill(BLACK)
