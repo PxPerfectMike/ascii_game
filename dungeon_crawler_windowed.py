@@ -1393,6 +1393,13 @@ class Game:
             'reserve_plus': None
         }
 
+        # Menu UI rectangles (for mouse clicks and hover)
+        self.menu_items = []  # List of (rect, index) for main menu
+        self.class_boxes = []  # List of (rect, index) for class selection
+        self.dialogue_options = []  # List of (rect, index) for dialogue choices
+        self.inventory_buttons = []  # List of (rect, action, data) for inventory
+        self.options_buttons = []  # List of (rect, index) for options menu
+
     def load_screen_images(self):
         """Load and scale splash screen and menu background images to fill screen"""
         try:
@@ -2244,6 +2251,10 @@ class Game:
         start_x = (self.screen_width - total_width) // 2
         start_y = (self.screen_height - total_height) // 2 - 50
 
+        # Clear and rebuild class boxes list for mouse detection
+        self.class_boxes = []
+        mouse_pos = pygame.mouse.get_pos()
+
         # Draw each class option in 2x2 grid
         for i, class_key in enumerate(self.available_classes):
             info = class_info[class_key]
@@ -2256,13 +2267,25 @@ class Game:
             box_x = start_x + (col * (box_width + horizontal_spacing))
             box_y = start_y + (row * (box_height + vertical_spacing))
 
-            # Draw selection box
+            # Create clickable rectangle
+            box_rect = pygame.Rect(box_x, box_y, box_width, box_height)
+            self.class_boxes.append((box_rect, i))
+
+            # Check if mouse is hovering
+            is_hovering = box_rect.collidepoint(mouse_pos)
+
+            # Draw selection box with hover effect
             if is_selected:
-                pygame.draw.rect(self.screen, info['color'], (box_x, box_y, box_width, box_height), border_radius=10)
-                pygame.draw.rect(self.screen, GOLD, (box_x, box_y, box_width, box_height), 5, border_radius=10)
+                pygame.draw.rect(self.screen, info['color'], box_rect, border_radius=10)
+                pygame.draw.rect(self.screen, GOLD, box_rect, 5, border_radius=10)
+            elif is_hovering:
+                # Lighter background on hover
+                hover_color = tuple(min(c + 20, 255) for c in (30, 30, 40))
+                pygame.draw.rect(self.screen, hover_color, box_rect, border_radius=10)
+                pygame.draw.rect(self.screen, info['color'], box_rect, 4, border_radius=10)
             else:
-                pygame.draw.rect(self.screen, (30, 30, 40), (box_x, box_y, box_width, box_height), border_radius=10)
-                pygame.draw.rect(self.screen, info['color'], (box_x, box_y, box_width, box_height), 3, border_radius=10)
+                pygame.draw.rect(self.screen, (30, 30, 40), box_rect, border_radius=10)
+                pygame.draw.rect(self.screen, info['color'], box_rect, 3, border_radius=10)
 
             # Class name
             name_color = BLACK if is_selected else info['color']
@@ -2282,7 +2305,7 @@ class Game:
 
         # Controls
         controls_y = self.screen_height - 100
-        self.draw_text("WASD or Arrow Keys: Navigate  |  ENTER: Confirm  |  ESC: Quit",
+        self.draw_text("Click or Arrow Keys: Navigate  |  ENTER: Confirm  |  ESC: Quit",
                       self.screen_width // 2 - 300, controls_y, GRAY, self.font)
 
     def draw_inventory_screen(self):
@@ -2454,28 +2477,49 @@ class Game:
         else:
             options = ['New Game', 'Options']
 
+        # Clear and rebuild menu items list for mouse detection
+        self.menu_items = []
+        mouse_pos = pygame.mouse.get_pos()
+
         for i, option in enumerate(options):
             is_selected = self.main_menu_selected == i
 
             # Render text first to get its size
-            color = GOLD if is_selected else GRAY
-            text = self.ui_font.render(option, True, color)
+            text = self.ui_font.render(option, True, WHITE)  # Always white for now
             text_rect = text.get_rect(center=(self.screen_width // 2, menu_y + (i * 80)))
 
-            if is_selected:
-                # Draw selection box around text with padding
-                padding = 20
-                box_x = text_rect.x - padding
-                box_y = text_rect.y - padding
-                box_width = text_rect.width + (padding * 2)
-                box_height = text_rect.height + (padding * 2)
-                pygame.draw.rect(self.screen, (60, 50, 30), (box_x, box_y, box_width, box_height), border_radius=5)
-                pygame.draw.rect(self.screen, GOLD, (box_x, box_y, box_width, box_height), 3, border_radius=5)
+            # Create clickable box with padding
+            padding = 20
+            box_x = text_rect.x - padding
+            box_y = text_rect.y - padding
+            box_width = text_rect.width + (padding * 2)
+            box_height = text_rect.height + (padding * 2)
+            box_rect = pygame.Rect(box_x, box_y, box_width, box_height)
 
+            # Store for click detection
+            self.menu_items.append((box_rect, i))
+
+            # Check if mouse is hovering
+            is_hovering = box_rect.collidepoint(mouse_pos)
+
+            # Draw selection/hover box
+            if is_selected or is_hovering:
+                bg_color = (80, 60, 30) if is_hovering else (60, 50, 30)
+                border_color = GOLD
+                pygame.draw.rect(self.screen, bg_color, box_rect, border_radius=5)
+                pygame.draw.rect(self.screen, border_color, box_rect, 3, border_radius=5)
+
+                # Text color changes on selection/hover
+                color = GOLD
+            else:
+                color = GRAY
+
+            # Re-render with correct color
+            text = self.ui_font.render(option, True, color)
             self.screen.blit(text, text_rect)
 
         # Footer
-        footer_text = self.small_font.render("W/S: Select  |  ENTER: Choose  |  ESC: Quit", True, DARK_GRAY)
+        footer_text = self.small_font.render("Click or W/S: Select  |  ENTER: Choose  |  ESC: Quit", True, DARK_GRAY)
         footer_rect = footer_text.get_rect(center=(self.screen_width // 2, self.screen_height - 50))
         self.screen.blit(footer_text, footer_rect)
 
@@ -2569,27 +2613,58 @@ class Game:
         for i, line in enumerate(npc.dialogue):
             self.draw_text(line, box_x + 50, dialogue_y + (i * 35), WHITE, self.font)
 
-        # Options
+        # Options - as clickable buttons
         options_y = box_y + box_height - 200
         pygame.draw.line(self.screen, GRAY, (box_x + 20, options_y - 10), (box_x + box_width - 20, options_y - 10), 2)
 
         options = []
         if npc.type == 'merchant':
-            options = ['[1] Browse Goods', '[2] Leave']
+            options = ['Browse Goods', 'Leave']
         elif npc.type == 'quest_giver':
-            options = ['[1] Accept Quest', '[2] Maybe Later']
+            options = ['Accept Quest', 'Maybe Later']
         elif npc.type == 'healer':
-            options = ['[1] Heal (50 Gold)', '[2] No Thanks']
+            options = ['Heal (50 Gold)', 'No Thanks']
+
+        # Clear and rebuild dialogue options for mouse detection
+        self.dialogue_options = []
+        mouse_pos = pygame.mouse.get_pos()
+
+        button_width = box_width - 140
+        button_height = 50
+        button_x = box_x + 70
 
         for i, option in enumerate(options):
             is_selected = self.dialogue_option_selected == i
-            color = YELLOW if is_selected else WHITE
-            prefix = "> " if is_selected else "  "
-            self.draw_text(prefix + option, box_x + 70, options_y + 20 + (i * 45), color, self.font)
+            button_y = options_y + 20 + (i * 60)
+
+            # Create clickable button
+            button_rect = pygame.Rect(button_x, button_y, button_width, button_height)
+            self.dialogue_options.append((button_rect, i))
+
+            # Check hover
+            is_hovering = button_rect.collidepoint(mouse_pos)
+
+            # Draw button
+            if is_selected or is_hovering:
+                bg_color = (80, 60, 30) if is_hovering else (60, 50, 30)
+                border_color = GOLD
+                text_color = GOLD
+            else:
+                bg_color = (40, 40, 50)
+                border_color = CYAN
+                text_color = WHITE
+
+            pygame.draw.rect(self.screen, bg_color, button_rect, border_radius=8)
+            pygame.draw.rect(self.screen, border_color, button_rect, 2, border_radius=8)
+
+            # Center text in button
+            text_surface = self.font.render(option, True, text_color)
+            text_rect = text_surface.get_rect(center=button_rect.center)
+            self.screen.blit(text_surface, text_rect)
 
         # Controls
         controls_y = box_y + box_height - 50
-        self.draw_text("W/S: Select  |  ENTER: Choose  |  ESC: Leave",
+        self.draw_text("Click or Arrow Keys to Choose  |  ESC: Leave",
                       box_x + 50, controls_y, GRAY, self.small_font)
 
     def get_enemy_art(self, enemy_type):
@@ -2642,8 +2717,21 @@ class Game:
             if event.type == pygame.MOUSEBUTTONDOWN:
                 if event.button == 1:  # Left click
                     mouse_pos = event.pos
-                    if self.game_state == 'playing' and self.combat_mode:
-                        self.handle_combat_mouse_click(mouse_pos)
+                    if self.game_state == 'main_menu':
+                        self.handle_main_menu_mouse_click(mouse_pos)
+                    elif self.game_state == 'class_selection':
+                        self.handle_class_selection_mouse_click(mouse_pos)
+                    elif self.game_state == 'options':
+                        self.handle_options_mouse_click(mouse_pos)
+                    elif self.game_state == 'playing':
+                        if self.dialogue_mode:
+                            self.handle_dialogue_mouse_click(mouse_pos)
+                        elif self.inventory_mode:
+                            self.handle_inventory_mouse_click(mouse_pos)
+                        elif self.combat_mode:
+                            self.handle_combat_mouse_click(mouse_pos)
+                        else:
+                            self.handle_gameplay_mouse_click(mouse_pos)
 
             if event.type == pygame.KEYDOWN:
                 # Global controls
@@ -2857,6 +2945,39 @@ class Game:
                             self.player.ap_reserve -= 1
                 break
 
+    def handle_gameplay_mouse_click(self, mouse_pos):
+        """Handle mouse clicks during gameplay for click-to-move"""
+        # Convert screen coordinates to grid coordinates
+        game_area_width = self.screen_width - self.sidebar_width
+
+        # Check if click is in game area (not sidebar)
+        if mouse_pos[0] >= game_area_width:
+            return
+
+        # Calculate grid position from mouse click
+        grid_x = mouse_pos[0] // self.cell_size
+        grid_y = mouse_pos[1] // self.cell_size
+
+        # Make sure it's within bounds
+        if 0 <= grid_x < self.room_width and 0 <= grid_y < self.room_height:
+            # Calculate direction to move (one step toward clicked tile)
+            dx = 0
+            dy = 0
+
+            if grid_x < self.player.x:
+                dx = -1
+            elif grid_x > self.player.x:
+                dx = 1
+
+            if grid_y < self.player.y:
+                dy = -1
+            elif grid_y > self.player.y:
+                dy = 1
+
+            # Attempt to move one step in that direction
+            if dx != 0 or dy != 0:
+                self.move_player(dx, dy)
+
     def handle_combat_input(self, key):
         """Handle AP allocation during combat"""
 
@@ -2958,6 +3079,27 @@ class Game:
             self.game_state = 'playing'
             self.new_room()
 
+    def handle_class_selection_mouse_click(self, mouse_pos):
+        """Handle mouse clicks on class selection"""
+        for box_rect, index in self.class_boxes:
+            if box_rect.collidepoint(mouse_pos):
+                self.selected_class_index = index
+                # Trigger selection (same as pressing Enter)
+                selected_class = self.available_classes[index]
+
+                # Reset game state for new game
+                self.room_number = 1
+                self.player = Player(selected_class)
+                self.combat_mode = False
+                self.current_enemy = None
+                self.dialogue_mode = False
+                self.current_npc = None
+
+                self.class_selection_mode = False
+                self.game_state = 'playing'
+                self.new_room()
+                break
+
     def handle_main_menu_input(self, key):
         """Handle keyboard input in main menu"""
         # Get number of menu options based on whether save exists
@@ -2988,6 +3130,33 @@ class Game:
                 elif self.main_menu_selected == 1:  # Options
                     self.game_state = 'options'
                     self.options_selected = 0
+
+    def handle_main_menu_mouse_click(self, mouse_pos):
+        """Handle mouse clicks on main menu"""
+        for box_rect, index in self.menu_items:
+            if box_rect.collidepoint(mouse_pos):
+                self.main_menu_selected = index
+                # Trigger the selection
+                has_save = self.save_exists()
+
+                if has_save:
+                    if index == 0:  # Continue
+                        if self.load_game():
+                            self.game_state = 'playing'
+                    elif index == 1:  # New Game
+                        self.game_state = 'class_selection'
+                        self.class_selection_mode = True
+                    elif index == 2:  # Options
+                        self.game_state = 'options'
+                        self.options_selected = 0
+                else:
+                    if index == 0:  # New Game
+                        self.game_state = 'class_selection'
+                        self.class_selection_mode = True
+                    elif index == 1:  # Options
+                        self.game_state = 'options'
+                        self.options_selected = 0
+                break
 
     def handle_options_input(self, key):
         """Handle keyboard input in options menu"""
@@ -3041,6 +3210,49 @@ class Game:
                 # Option 2 - Leave
                 self.dialogue_mode = False
                 self.current_npc = None
+
+    def handle_dialogue_mouse_click(self, mouse_pos):
+        """Handle mouse clicks on dialogue buttons"""
+        for button_rect, index in self.dialogue_options:
+            if button_rect.collidepoint(mouse_pos):
+                self.dialogue_option_selected = index
+                npc = self.current_npc
+
+                # Trigger the selection
+                if index == 0:
+                    # Option 1 - Main action
+                    if npc.type == 'merchant':
+                        self.message = "Merchant shop coming soon!"
+                        self.message_timer = 120
+                    elif npc.type == 'quest_giver':
+                        self.message = "Quest accepted! (Quest system in progress)"
+                        self.message_timer = 120
+                    elif npc.type == 'healer':
+                        if self.player.gold >= 50:
+                            self.player.gold -= 50
+                            self.player.hp = self.player.max_hp
+                            self.message = "You feel refreshed! HP fully restored."
+                            self.message_timer = 120
+                        else:
+                            self.message = "Not enough gold!"
+                            self.message_timer = 120
+                    self.dialogue_mode = False
+                    self.current_npc = None
+                else:
+                    # Option 2 - Leave
+                    self.dialogue_mode = False
+                    self.current_npc = None
+                break
+
+    def handle_inventory_mouse_click(self, mouse_pos):
+        """Handle mouse clicks on inventory screen"""
+        # TODO: Implement clickable equipment slots and inventory items
+        pass
+
+    def handle_options_mouse_click(self, mouse_pos):
+        """Handle mouse clicks on options menu"""
+        # TODO: Implement clickable options
+        pass
 
     def handle_inventory_input(self, key):
         """Handle keyboard input in inventory screen"""
