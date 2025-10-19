@@ -1413,12 +1413,12 @@ class Game:
             # Generate the current room
             self.new_room()
 
-            # Place player at starting position
-            start_x, start_y = self.current_room.player_start
-            self.player.x = start_x
-            self.player.y = start_y
-            self.player.display_x = float(start_x)
-            self.player.display_y = float(start_y)
+            # Player position was already loaded from save data (lines 1358-1361)
+            # The new_room() call resets position, so we need to restore it
+            self.player.x = player_data['x']
+            self.player.y = player_data['y']
+            self.player.display_x = float(player_data['x'])
+            self.player.display_y = float(player_data['y'])
 
             self.message = "Game loaded!"
             self.message_timer = 120
