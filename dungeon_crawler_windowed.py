@@ -2576,16 +2576,16 @@ class Game:
         if self.move_timer >= MOVE_DELAY:
             self.move_timer = 0
 
-            # Check held keys and move
+            # Check held keys and move (arrow keys only)
             dx, dy = 0, 0
-            if pygame.K_w in self.keys_held or pygame.K_UP in self.keys_held:
+            if pygame.K_UP in self.keys_held:
                 dy = -1
-            elif pygame.K_s in self.keys_held or pygame.K_DOWN in self.keys_held:
+            elif pygame.K_DOWN in self.keys_held:
                 dy = 1
 
-            if pygame.K_a in self.keys_held or pygame.K_LEFT in self.keys_held:
+            if pygame.K_LEFT in self.keys_held:
                 dx = -1
-            elif pygame.K_d in self.keys_held or pygame.K_RIGHT in self.keys_held:
+            elif pygame.K_RIGHT in self.keys_held:
                 dx = 1
 
             if dx != 0 or dy != 0:
@@ -2702,19 +2702,19 @@ class Game:
         current_row = self.selected_class_index // 2
         current_col = self.selected_class_index % 2
 
-        if key == pygame.K_w or key == pygame.K_UP:
+        if key == pygame.K_UP:
             # Move up
             new_row = (current_row - 1) % 2
             self.selected_class_index = new_row * 2 + current_col
-        elif key == pygame.K_s or key == pygame.K_DOWN:
+        elif key == pygame.K_DOWN:
             # Move down
             new_row = (current_row + 1) % 2
             self.selected_class_index = new_row * 2 + current_col
-        elif key == pygame.K_a or key == pygame.K_LEFT:
+        elif key == pygame.K_LEFT:
             # Move left
             new_col = (current_col - 1) % 2
             self.selected_class_index = current_row * 2 + new_col
-        elif key == pygame.K_d or key == pygame.K_RIGHT:
+        elif key == pygame.K_RIGHT:
             # Move right
             new_col = (current_col + 1) % 2
             self.selected_class_index = current_row * 2 + new_col
@@ -2739,9 +2739,9 @@ class Game:
         # Get number of menu options based on whether save exists
         num_options = 3 if self.save_exists() else 2
 
-        if key == pygame.K_w or key == pygame.K_UP:
+        if key == pygame.K_UP:
             self.main_menu_selected = (self.main_menu_selected - 1) % num_options
-        elif key == pygame.K_s or key == pygame.K_DOWN:
+        elif key == pygame.K_DOWN:
             self.main_menu_selected = (self.main_menu_selected + 1) % num_options
         elif key == pygame.K_RETURN or key == pygame.K_SPACE:
             has_save = self.save_exists()
@@ -2769,11 +2769,11 @@ class Game:
         """Handle keyboard input in options menu"""
         num_options = 2  # Walking animation + Back
 
-        if key == pygame.K_w or key == pygame.K_UP:
+        if key == pygame.K_UP:
             self.options_selected = (self.options_selected - 1) % num_options
-        elif key == pygame.K_s or key == pygame.K_DOWN:
+        elif key == pygame.K_DOWN:
             self.options_selected = (self.options_selected + 1) % num_options
-        elif key == pygame.K_RETURN or key == pygame.K_SPACE or key == pygame.K_a or key == pygame.K_d or key == pygame.K_LEFT or key == pygame.K_RIGHT:
+        elif key == pygame.K_RETURN or key == pygame.K_SPACE or key == pygame.K_LEFT or key == pygame.K_RIGHT:
             if self.options_selected == 0:  # Walking Animation
                 self.walk_bobbing_enabled = not self.walk_bobbing_enabled
             elif self.options_selected == 1:  # Back to Main Menu
@@ -2788,9 +2788,9 @@ class Game:
         npc = self.current_npc
         max_options = 2  # Most NPCs have 2 options
 
-        if key == pygame.K_w or key == pygame.K_UP:
+        if key == pygame.K_UP:
             self.dialogue_option_selected = (self.dialogue_option_selected - 1) % max_options
-        elif key == pygame.K_s or key == pygame.K_DOWN:
+        elif key == pygame.K_DOWN:
             self.dialogue_option_selected = (self.dialogue_option_selected + 1) % max_options
         elif key == pygame.K_RETURN or key == pygame.K_SPACE:
             # Handle option selection
@@ -2828,7 +2828,7 @@ class Game:
             if not self.viewing_equipment:
                 self.selected_inventory_index = min(self.selected_inventory_index, max(0, len(self.player.inventory) - 1))
 
-        elif key == pygame.K_w or key == pygame.K_UP:
+        elif key == pygame.K_UP:
             # Move selection up
             if self.viewing_equipment:
                 current_index = equipment_slots.index(self.selected_slot)
@@ -2838,7 +2838,7 @@ class Game:
                 if self.player.inventory:
                     self.selected_inventory_index = (self.selected_inventory_index - 1) % len(self.player.inventory)
 
-        elif key == pygame.K_s or key == pygame.K_DOWN:
+        elif key == pygame.K_DOWN:
             # Move selection down
             if self.viewing_equipment:
                 current_index = equipment_slots.index(self.selected_slot)
