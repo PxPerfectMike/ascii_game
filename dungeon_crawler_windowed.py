@@ -363,7 +363,7 @@ class Player:
         if self.character_class == 'warrior':
             # Warrior: Sword and chain armor
             self.inventory.append(Item("Sturdy Sword", "weapon", attack_bonus=5, defense_bonus=0, hp_bonus=0,
-                                      sprite_path='player/hand_right/short_sword_2_new.png'))
+                                      sprite_path='player/hand_right/short_sword_2.png'))
             self.inventory.append(Item("Sturdy Chainmail", "chest", attack_bonus=0, defense_bonus=4, hp_bonus=10,
                                       sprite_path='player/body/chainmail.png'))
             self.inventory.append(Item("Sturdy Shield", "shield", attack_bonus=0, defense_bonus=3, hp_bonus=8,
@@ -381,7 +381,7 @@ class Player:
         elif self.character_class == 'tank':
             # Tank: Heavy armor and shield
             self.inventory.append(Item("Sturdy Mace", "weapon", attack_bonus=4, defense_bonus=0, hp_bonus=0,
-                                      sprite_path='player/hand_right/short_sword_2_new.png'))
+                                      sprite_path='player/hand_right/hammer_2_new.png'))
             self.inventory.append(Item("Fine Plate Armor", "chest", attack_bonus=0, defense_bonus=6, hp_bonus=20,
                                       sprite_path='player/body/plate_black.png'))
             self.inventory.append(Item("Fine Shield", "shield", attack_bonus=0, defense_bonus=5, hp_bonus=15,
@@ -636,20 +636,20 @@ EQUIPMENT_SPRITES = {
         'player/legs/leg_plate_silver_2.png'  # 6: Legendary
     ],
     'boots': [
-        'player/boots/urand_boots_2.png',  # 0: Rusty
-        'player/boots/short_brown.png',  # 1: Worn
-        'player/boots/jackboots_brown.png',  # 2: Sturdy
-        'player/boots/boots_blue.png',  # 3: Fine
-        'player/boots/boots_green.png',  # 4: Superior
-        'player/boots/boots_red.png',  # 5: Exceptional
-        'player/boots/urand_boots_1.png'  # 6: Legendary
+        'player/boots/short_brown.png',  # 0: Rusty
+        'player/boots/short_brown_2.png',  # 1: Worn
+        'player/boots/middle_brown.png',  # 2: Sturdy
+        'player/boots/middle_blue.png',  # 3: Fine
+        'player/boots/middle_green.png',  # 4: Superior
+        'player/boots/short_red.png',  # 5: Exceptional
+        'player/boots/blue_gold.png'  # 6: Legendary
     ],
     'weapon': [
         'player/hand_right/dagger.png',  # 0: Rusty
         'player/hand_right/dagger_slant.png',  # 1: Worn
-        'player/hand_right/short_sword_2_new.png',  # 2: Sturdy
-        'player/hand_right/long_sword_2_new.png',  # 3: Fine
-        'player/hand_right/great_sword_2_new.png',  # 4: Superior
+        'player/hand_right/short_sword_2.png',  # 2: Sturdy
+        'player/hand_right/long_sword.png',  # 3: Fine
+        'player/hand_right/great_sword.png',  # 4: Superior
         'player/hand_right/blessed_blade.png',  # 5: Exceptional
         'player/hand_right/greatsword_flaming_new.png'  # 6: Legendary
     ],
@@ -2309,7 +2309,7 @@ class Game:
                       self.screen_width // 2 - 300, controls_y, GRAY, self.font)
 
     def draw_inventory_screen(self):
-        """Draw the inventory/equipment screen"""
+        """Draw the inventory/equipment screen with clickable areas"""
         # Semi-transparent overlay
         overlay = pygame.Surface((self.screen_width, self.screen_height))
         overlay.set_alpha(220)
@@ -2334,6 +2334,11 @@ class Game:
         right_column_x = box_x + box_width // 2 + 20
         content_y = box_y + 80
 
+        # Clear clickable areas
+        self.equipment_rects = {}
+        self.inventory_rects = []
+        mouse_pos = pygame.mouse.get_pos()
+
         # LEFT COLUMN: Equipment Slots
         self.draw_text("EQUIPMENT", left_column_x, content_y, CYAN, self.font)
         content_y += 35
@@ -2344,14 +2349,21 @@ class Game:
             item = self.player.equipment[slot]
             is_selected = self.viewing_equipment and self.selected_slot == slot
 
-            # Draw selection highlight
-            if is_selected:
-                pygame.draw.rect(self.screen, (50, 50, 80),
-                               (left_column_x - 10, slot_y - 5, box_width // 2 - 60, 60), border_radius=5)
+            # Create clickable area for slot
+            slot_rect = pygame.Rect(left_column_x - 10, slot_y - 5, box_width // 2 - 60, 60)
+            self.equipment_rects[slot] = slot_rect
+
+            # Check if mouse is hovering
+            is_hovering = slot_rect.collidepoint(mouse_pos)
+
+            # Draw selection/hover highlight
+            if is_selected or is_hovering:
+                bg_color = (70, 60, 30) if is_hovering else (50, 50, 80)
+                pygame.draw.rect(self.screen, bg_color, slot_rect, border_radius=5)
 
             # Slot name
             slot_name = slot.capitalize()
-            color = YELLOW if is_selected else WHITE
+            color = YELLOW if is_selected or is_hovering else WHITE
             self.draw_text(f"{slot_name}:", left_column_x, slot_y, color, self.font)
 
             # Item info
@@ -2376,15 +2388,22 @@ class Game:
             for i, item in enumerate(self.player.inventory):
                 is_selected = not self.viewing_equipment and self.selected_inventory_index == i
 
-                # Draw selection highlight
-                if is_selected:
-                    pygame.draw.rect(self.screen, (50, 50, 80),
-                                   (right_column_x - 10, inv_y - 5, box_width // 2 - 60, 60), border_radius=5)
+                # Create clickable area for inventory item
+                item_rect = pygame.Rect(right_column_x - 10, inv_y - 5, box_width // 2 - 60, 60)
+                self.inventory_rects.append((item_rect, i))
 
-                color = YELLOW if is_selected else WHITE
+                # Check if mouse is hovering
+                is_hovering = item_rect.collidepoint(mouse_pos)
+
+                # Draw selection/hover highlight
+                if is_selected or is_hovering:
+                    bg_color = (70, 60, 30) if is_hovering else (50, 50, 80)
+                    pygame.draw.rect(self.screen, bg_color, item_rect, border_radius=5)
+
+                color = YELLOW if is_selected or is_hovering else WHITE
                 self.draw_text(f"{i + 1}. {item.name}", right_column_x, inv_y, color, self.font)
                 self.draw_text(f"   {item.type.capitalize()} - {item.get_description()}",
-                             right_column_x, inv_y + 22, GRAY if not is_selected else WHITE, self.small_font)
+                             right_column_x, inv_y + 22, GRAY if not (is_selected or is_hovering) else WHITE, self.small_font)
 
                 inv_y += 60
 
@@ -2406,10 +2425,10 @@ class Game:
         # Controls at bottom
         controls_y = box_y + box_height - 55
         if self.viewing_equipment:
-            self.draw_text("W/S: Select Slot  |  TAB: Switch to Backpack  |  U: Unequip  |  I/ESC: Close",
+            self.draw_text("Click to select/unequip  |  TAB: Switch to Backpack  |  I/ESC: Close",
                           box_x + 50, controls_y, GRAY, self.small_font)
         else:
-            self.draw_text("W/S: Select Item  |  TAB: Switch to Equipment  |  E: Equip  |  I/ESC: Close",
+            self.draw_text("Click to select/equip  |  TAB: Switch to Equipment  |  I/ESC: Close",
                           box_x + 50, controls_y, GRAY, self.small_font)
 
     def draw_splash_screen(self):
@@ -3246,8 +3265,43 @@ class Game:
 
     def handle_inventory_mouse_click(self, mouse_pos):
         """Handle mouse clicks on inventory screen"""
-        # TODO: Implement clickable equipment slots and inventory items
-        pass
+        # Check equipment slots
+        for slot, rect in self.equipment_rects.items():
+            if rect.collidepoint(mouse_pos):
+                # Switch to equipment view and select this slot
+                self.viewing_equipment = True
+                self.selected_slot = slot
+
+                # If slot has item, unequip it on second click (double-click effect)
+                if self.player.equipment[slot] is not None:
+                    # Check if already selected - if so, unequip
+                    if self.selected_slot == slot and self.viewing_equipment:
+                        # Unequip using the Player method
+                        if self.player.unequip_item(slot):
+                            self.message = f"Unequipped {slot}!"
+                            self.message_timer = 120
+                        else:
+                            self.message = "Inventory full!"
+                            self.message_timer = 120
+                return
+
+        # Check inventory items
+        for item_rect, index in self.inventory_rects:
+            if item_rect.collidepoint(mouse_pos):
+                # Switch to inventory view and select this item
+                self.viewing_equipment = False
+                self.selected_inventory_index = index
+
+                # Try to equip the item on click using the Player method
+                if 0 <= index < len(self.player.inventory):
+                    item = self.player.inventory[index]
+                    if self.player.equip_item(item):
+                        self.message = f"Equipped {item.name}!"
+                        self.message_timer = 120
+                        # Adjust selection if inventory is now smaller
+                        if self.selected_inventory_index >= len(self.player.inventory):
+                            self.selected_inventory_index = max(0, len(self.player.inventory) - 1)
+                return
 
     def handle_options_mouse_click(self, mouse_pos):
         """Handle mouse clicks on options menu"""
