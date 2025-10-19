@@ -243,6 +243,13 @@ class Player:
         self.display_x = 0.0
         self.display_y = 0.0
         self.interpolation_speed = 0.3  # How fast to interpolate (0-1, higher = faster)
+
+        # Walking animation (bobbing effect)
+        self.walk_cycle = 0.0  # Animation cycle counter
+        self.is_moving = False  # Track if player is currently moving
+        self.walk_bob_speed = 0.3  # How fast the bob cycles
+        self.walk_bob_amount = 2  # Pixels to bob up and down
+
         self.character_class = character_class
 
         # Class-specific base stats
@@ -1202,7 +1209,7 @@ class Game:
         self.dialogue_option_selected = 0
 
         # Game state system
-        self.game_state = 'splash'  # splash, main_menu, class_selection, playing
+        self.game_state = 'splash'  # splash, main_menu, class_selection, options, playing
         self.splash_timer = 180  # Show splash for 3 seconds (60 FPS * 3)
         self.main_menu_selected = 0  # 0 = Start, 1 = Options
 
@@ -1210,6 +1217,10 @@ class Game:
         self.class_selection_mode = False  # Changed to False, will be True when starting game
         self.available_classes = ['warrior', 'rogue', 'tank', 'berserker']
         self.selected_class_index = 0
+
+        # Options menu
+        self.options_selected = 0
+        self.walk_bobbing_enabled = True  # Walking animation toggle
 
     def load_screen_images(self):
         """Load and scale splash screen and menu background images to fill screen"""
@@ -1551,9 +1562,16 @@ class Game:
 
     def draw_player_with_equipment(self, x, y):
         """Draw the player with layered equipment sprites"""
+        import math
+
         # Use float coordinates for smooth movement
         px = x * self.cell_size
         py = y * self.cell_size
+
+        # Add walking bob animation (vertical bounce) if enabled
+        if self.walk_bobbing_enabled:
+            bob_offset = math.sin(self.player.walk_cycle) * self.player.walk_bob_amount
+            py += bob_offset
 
         # Layer order (back to front):
         # 1. Base player sprite
@@ -2131,6 +2149,65 @@ class Game:
         footer_rect = footer_text.get_rect(center=(self.screen_width // 2, self.screen_height - 50))
         self.screen.blit(footer_text, footer_rect)
 
+    def draw_options_menu(self):
+        """Draw the options menu screen"""
+        self.screen.fill(BLACK)
+
+        # Draw background if loaded
+        if self.menu_background:
+            self.screen.blit(self.menu_background, (0, 0))
+            overlay = pygame.Surface((self.screen_width, self.screen_height))
+            overlay.set_alpha(120)
+            overlay.fill(BLACK)
+            self.screen.blit(overlay, (0, 0))
+
+        # Title
+        title_y = self.screen_height // 4
+        title_text = self.title_font.render("OPTIONS", True, GOLD)
+        title_rect = title_text.get_rect(center=(self.screen_width // 2, title_y))
+        shadow_text = self.title_font.render("OPTIONS", True, (40, 30, 10))
+        shadow_rect = shadow_text.get_rect(center=(self.screen_width // 2 + 3, title_y + 3))
+        self.screen.blit(shadow_text, shadow_rect)
+        self.screen.blit(title_text, title_rect)
+
+        # Options
+        menu_y = self.screen_height // 2
+
+        # Walking Animation toggle
+        options = [
+            ("Walking Animation", "Bobbing" if self.walk_bobbing_enabled else "Smooth"),
+            ("Back to Main Menu", "")
+        ]
+
+        for i, (label, value) in enumerate(options):
+            is_selected = self.options_selected == i
+
+            # Create display text
+            if value:
+                display_text = f"{label}: {value}"
+            else:
+                display_text = label
+
+            color = GOLD if is_selected else GRAY
+            text = self.ui_font.render(display_text, True, color)
+            text_rect = text.get_rect(center=(self.screen_width // 2, menu_y + (i * 80)))
+
+            if is_selected:
+                padding = 20
+                box_x = text_rect.x - padding
+                box_y = text_rect.y - padding
+                box_width = text_rect.width + (padding * 2)
+                box_height = text_rect.height + (padding * 2)
+                pygame.draw.rect(self.screen, (60, 50, 30), (box_x, box_y, box_width, box_height), border_radius=5)
+                pygame.draw.rect(self.screen, GOLD, (box_x, box_y, box_width, box_height), 3, border_radius=5)
+
+            self.screen.blit(text, text_rect)
+
+        # Footer
+        footer_text = self.small_font.render("W/S: Navigate  |  A/D or ENTER: Toggle  |  ESC: Back", True, DARK_GRAY)
+        footer_rect = footer_text.get_rect(center=(self.screen_width // 2, self.screen_height - 50))
+        self.screen.blit(footer_text, footer_rect)
+
     def draw_dialogue_screen(self):
         """Draw the dialogue screen with NPC"""
         # Semi-transparent overlay
@@ -2240,15 +2317,19 @@ class Game:
                 if self.game_state == 'splash':
                     # Skip splash on any key
                     self.game_state = 'main_menu'
+                    self.main_menu_selected = 0  # Reset menu selection
                     self.splash_timer = 0
                 elif self.game_state == 'main_menu':
                     if event.key == pygame.K_ESCAPE:
                         self.running = False
                     else:
                         self.handle_main_menu_input(event.key)
+                elif self.game_state == 'options':
+                    self.handle_options_input(event.key)
                 elif self.game_state == 'class_selection':
                     if event.key == pygame.K_ESCAPE:
                         self.game_state = 'main_menu'
+                        self.main_menu_selected = 0  # Reset menu selection
                         self.class_selection_mode = False
                     else:
                         self.handle_class_selection_input(event.key)
@@ -2363,6 +2444,20 @@ class Game:
         self.player.display_x += (self.player.x - self.player.display_x) * self.player.interpolation_speed
         self.player.display_y += (self.player.y - self.player.display_y) * self.player.interpolation_speed
 
+        # Update walking animation
+        if self.player.is_moving:
+            # Advance the walk cycle
+            self.player.walk_cycle += self.player.walk_bob_speed
+
+            # Check if player has reached their destination (within 0.1 tiles)
+            distance = abs(self.player.x - self.player.display_x) + abs(self.player.y - self.player.display_y)
+            if distance < 0.1:
+                self.player.is_moving = False
+                self.player.walk_cycle = 0.0  # Reset to neutral position
+        else:
+            # Slowly return to neutral position when not moving
+            self.player.walk_cycle *= 0.8
+
         # Interpolate monster positions
         for monster_data in self.current_room.monsters:
             monster = monster_data['instance']
@@ -2402,9 +2497,17 @@ class Game:
             new_col = (current_col + 1) % 2
             self.selected_class_index = current_row * 2 + new_col
         elif key == pygame.K_RETURN or key == pygame.K_SPACE:
-            # Confirm class selection
+            # Confirm class selection and start new game
             selected_class = self.available_classes[self.selected_class_index]
+
+            # Reset game state for new game
+            self.room_number = 1
             self.player = Player(selected_class)
+            self.combat_mode = False
+            self.current_enemy = None
+            self.dialogue_mode = False
+            self.current_npc = None
+
             self.class_selection_mode = False
             self.game_state = 'playing'
             self.new_room()
@@ -2430,15 +2533,33 @@ class Game:
                     self.game_state = 'class_selection'
                     self.class_selection_mode = True
                 elif self.main_menu_selected == 2:  # Options
-                    self.message = "Options coming soon!"
-                    self.message_timer = 120
+                    self.game_state = 'options'
+                    self.options_selected = 0
             else:
                 if self.main_menu_selected == 0:  # New Game
                     self.game_state = 'class_selection'
                     self.class_selection_mode = True
                 elif self.main_menu_selected == 1:  # Options
-                    self.message = "Options coming soon!"
-                    self.message_timer = 120
+                    self.game_state = 'options'
+                    self.options_selected = 0
+
+    def handle_options_input(self, key):
+        """Handle keyboard input in options menu"""
+        num_options = 2  # Walking animation + Back
+
+        if key == pygame.K_w or key == pygame.K_UP:
+            self.options_selected = (self.options_selected - 1) % num_options
+        elif key == pygame.K_s or key == pygame.K_DOWN:
+            self.options_selected = (self.options_selected + 1) % num_options
+        elif key == pygame.K_RETURN or key == pygame.K_SPACE or key == pygame.K_a or key == pygame.K_d or key == pygame.K_LEFT or key == pygame.K_RIGHT:
+            if self.options_selected == 0:  # Walking Animation
+                self.walk_bobbing_enabled = not self.walk_bobbing_enabled
+            elif self.options_selected == 1:  # Back to Main Menu
+                self.game_state = 'main_menu'
+                self.main_menu_selected = 0  # Reset menu selection
+        elif key == pygame.K_ESCAPE:
+            self.game_state = 'main_menu'
+            self.main_menu_selected = 0  # Reset menu selection
 
     def handle_dialogue_input(self, key):
         """Handle keyboard input in dialogue screen"""
@@ -2575,6 +2696,7 @@ class Game:
         if self.current_room.is_walkable(new_x, new_y):
             self.player.x = new_x
             self.player.y = new_y
+            self.player.is_moving = True  # Trigger walking animation
             self.message = ""
             self.message_timer = 0
         else:
@@ -2738,6 +2860,9 @@ class Game:
             elif self.game_state == 'main_menu':
                 # Main menu
                 self.draw_main_menu()
+            elif self.game_state == 'options':
+                # Options menu
+                self.draw_options_menu()
             elif self.game_state == 'class_selection':
                 # Class selection screen - no game updates
                 self.screen.fill(BLACK)
