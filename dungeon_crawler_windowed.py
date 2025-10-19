@@ -1383,6 +1383,16 @@ class Game:
         self.options_selected = 0
         self.walk_bobbing_enabled = True  # Walking animation toggle
 
+        # Combat UI buttons (for mouse clicks)
+        self.combat_buttons = {
+            'attack_minus': None,
+            'attack_plus': None,
+            'defense_minus': None,
+            'defense_plus': None,
+            'reserve_minus': None,
+            'reserve_plus': None
+        }
+
     def load_screen_images(self):
         """Load and scale splash screen and menu background images to fill screen"""
         try:
@@ -2043,34 +2053,71 @@ class Game:
             ap_rect = ap_surface.get_rect(center=(self.screen_width // 2, ap_available_y))
             self.screen.blit(ap_surface, ap_rect)
 
-            # AP allocation bars - larger and cleaner
+            # AP allocation bars - with clickable buttons
             bar_y = ap_available_y + 40
-            bar_width = box_width - 100
-            bar_x = box_x + 50
+            button_size = 28
+            button_gap = 4
+            buttons_width = button_size * 2 + button_gap
+            bar_start_x = box_x + 50 + buttons_width + 10
+            bar_width = box_width - 100 - buttons_width - 10
             bar_height = 32
             bar_spacing = 70
+            mouse_pos = pygame.mouse.get_pos()
 
             # Attack bar
-            self.draw_text("ATTACK", bar_x, bar_y, ORANGE, self.font)
-            self.draw_text("W/S", bar_x + bar_width + 15, bar_y + 8, GRAY, self.small_font)
-            self.draw_ap_bar(bar_x, bar_y + 25, bar_width, bar_height, self.player.ap_attack, self.player.current_ap, ORANGE)
+            self.draw_text("ATTACK", bar_start_x, bar_y, ORANGE, self.font)
+
+            # Draw [−][+] buttons
+            btn_y = bar_y + 23
+            btn_x = box_x + 50
+            # Check hover for minus button
+            minus_rect_temp = pygame.Rect(btn_x, btn_y, button_size, button_size)
+            minus_hover = minus_rect_temp.collidepoint(mouse_pos)
+            self.combat_buttons['attack_minus'] = self.draw_button(btn_x, btn_y, button_size, button_size, "−", ORANGE, minus_hover)
+
+            # Check hover for plus button
+            plus_rect_temp = pygame.Rect(btn_x + button_size + button_gap, btn_y, button_size, button_size)
+            plus_hover = plus_rect_temp.collidepoint(mouse_pos)
+            self.combat_buttons['attack_plus'] = self.draw_button(btn_x + button_size + button_gap, btn_y, button_size, button_size, "+", ORANGE, plus_hover)
+
+            self.draw_ap_bar(bar_start_x, bar_y + 25, bar_width, bar_height, self.player.ap_attack, self.player.current_ap, ORANGE)
             damage_preview = int(self.player.ap_attack * self.player.attack * self.player.attack_multiplier)
-            self.draw_text(f"{self.player.ap_attack} AP ({damage_preview} DMG)", bar_x + 10, bar_y + 30, WHITE, self.small_font)
+            self.draw_text(f"{self.player.ap_attack} AP ({damage_preview} DMG)", bar_start_x + 10, bar_y + 30, WHITE, self.small_font)
             bar_y += bar_spacing
 
             # Defense bar
-            self.draw_text("DEFENSE", bar_x, bar_y, BLUE, self.font)
-            self.draw_text("A/D", bar_x + bar_width + 15, bar_y + 8, GRAY, self.small_font)
-            self.draw_ap_bar(bar_x, bar_y + 25, bar_width, bar_height, self.player.ap_defense, self.player.current_ap, BLUE)
+            self.draw_text("DEFENSE", bar_start_x, bar_y, BLUE, self.font)
+
+            # Draw [−][+] buttons
+            btn_y = bar_y + 23
+            minus_rect_temp = pygame.Rect(btn_x, btn_y, button_size, button_size)
+            minus_hover = minus_rect_temp.collidepoint(mouse_pos)
+            self.combat_buttons['defense_minus'] = self.draw_button(btn_x, btn_y, button_size, button_size, "−", BLUE, minus_hover)
+
+            plus_rect_temp = pygame.Rect(btn_x + button_size + button_gap, btn_y, button_size, button_size)
+            plus_hover = plus_rect_temp.collidepoint(mouse_pos)
+            self.combat_buttons['defense_plus'] = self.draw_button(btn_x + button_size + button_gap, btn_y, button_size, button_size, "+", BLUE, plus_hover)
+
+            self.draw_ap_bar(bar_start_x, bar_y + 25, bar_width, bar_height, self.player.ap_defense, self.player.current_ap, BLUE)
             defense_preview = int(self.player.ap_defense * self.player.defense * self.player.defense_multiplier)
-            self.draw_text(f"{self.player.ap_defense} AP ({defense_preview} DEF)", bar_x + 10, bar_y + 30, WHITE, self.small_font)
+            self.draw_text(f"{self.player.ap_defense} AP ({defense_preview} DEF)", bar_start_x + 10, bar_y + 30, WHITE, self.small_font)
             bar_y += bar_spacing
 
             # Reserve bar
-            self.draw_text("RESERVE", bar_x, bar_y, PURPLE, self.font)
-            self.draw_text("Q/E", bar_x + bar_width + 15, bar_y + 8, GRAY, self.small_font)
-            self.draw_ap_bar(bar_x, bar_y + 25, bar_width, bar_height, self.player.ap_reserve, self.player.current_ap, PURPLE)
-            self.draw_text(f"{self.player.ap_reserve} AP (saved for next turn)", bar_x + 10, bar_y + 30, WHITE, self.small_font)
+            self.draw_text("RESERVE", bar_start_x, bar_y, PURPLE, self.font)
+
+            # Draw [−][+] buttons
+            btn_y = bar_y + 23
+            minus_rect_temp = pygame.Rect(btn_x, btn_y, button_size, button_size)
+            minus_hover = minus_rect_temp.collidepoint(mouse_pos)
+            self.combat_buttons['reserve_minus'] = self.draw_button(btn_x, btn_y, button_size, button_size, "−", PURPLE, minus_hover)
+
+            plus_rect_temp = pygame.Rect(btn_x + button_size + button_gap, btn_y, button_size, button_size)
+            plus_hover = plus_rect_temp.collidepoint(mouse_pos)
+            self.combat_buttons['reserve_plus'] = self.draw_button(btn_x + button_size + button_gap, btn_y, button_size, button_size, "+", PURPLE, plus_hover)
+
+            self.draw_ap_bar(bar_start_x, bar_y + 25, bar_width, bar_height, self.player.ap_reserve, self.player.current_ap, PURPLE)
+            self.draw_text(f"{self.player.ap_reserve} AP (saved for next turn)", bar_start_x + 10, bar_y + 30, WHITE, self.small_font)
             bar_y += bar_spacing + 10
 
             # Confirm instruction
@@ -2591,6 +2638,13 @@ class Game:
             if event.type == pygame.QUIT:
                 self.running = False
 
+            # Handle mouse clicks
+            if event.type == pygame.MOUSEBUTTONDOWN:
+                if event.button == 1:  # Left click
+                    mouse_pos = event.pos
+                    if self.game_state == 'playing' and self.combat_mode:
+                        self.handle_combat_mouse_click(mouse_pos)
+
             if event.type == pygame.KEYDOWN:
                 # Global controls
                 if event.key == pygame.K_F11:
@@ -2749,6 +2803,59 @@ class Game:
 
             monster.display_x += (target_x - monster.display_x) * monster.interpolation_speed
             monster.display_y += (target_y - monster.display_y) * monster.interpolation_speed
+
+    def draw_button(self, x, y, width, height, text, color, hover=False):
+        """Draw a clickable button and return its rect"""
+        button_color = tuple(min(c + 30, 255) for c in color) if hover else color
+        border_color = tuple(min(c + 50, 255) for c in color)
+
+        rect = pygame.Rect(x, y, width, height)
+        pygame.draw.rect(self.screen, button_color, rect, border_radius=4)
+        pygame.draw.rect(self.screen, border_color, rect, 2, border_radius=4)
+
+        # Draw text centered
+        text_surface = self.small_font.render(text, True, WHITE)
+        text_rect = text_surface.get_rect(center=rect.center)
+        self.screen.blit(text_surface, text_rect)
+
+        return rect
+
+    def handle_combat_mouse_click(self, mouse_pos):
+        """Handle mouse clicks on combat UI buttons"""
+        if self.combat_phase != 'allocating':
+            return
+
+        # Check which button was clicked
+        for button_name, button_rect in self.combat_buttons.items():
+            if button_rect and button_rect.collidepoint(mouse_pos):
+                # Parse button name (e.g., 'attack_plus')
+                parts = button_name.split('_')
+                ap_type = parts[0]  # attack, defense, or reserve
+                action = parts[1]  # plus or minus
+
+                # Perform the action
+                if ap_type == 'attack':
+                    if action == 'plus':
+                        if self.player.ap_attack < self.player.current_ap - self.player.ap_defense - self.player.ap_reserve:
+                            self.player.ap_attack += 1
+                    else:  # minus
+                        if self.player.ap_attack > 0:
+                            self.player.ap_attack -= 1
+                elif ap_type == 'defense':
+                    if action == 'plus':
+                        if self.player.ap_defense < self.player.current_ap - self.player.ap_attack - self.player.ap_reserve:
+                            self.player.ap_defense += 1
+                    else:  # minus
+                        if self.player.ap_defense > 0:
+                            self.player.ap_defense -= 1
+                elif ap_type == 'reserve':
+                    if action == 'plus':
+                        if self.player.ap_reserve < self.player.current_ap - self.player.ap_attack - self.player.ap_defense:
+                            self.player.ap_reserve += 1
+                    else:  # minus
+                        if self.player.ap_reserve > 0:
+                            self.player.ap_reserve -= 1
+                break
 
     def handle_combat_input(self, key):
         """Handle AP allocation during combat"""
