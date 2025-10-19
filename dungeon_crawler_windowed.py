@@ -63,7 +63,9 @@ class TileLoader:
         if relative_path in self.tiles:
             return self.tiles[relative_path]
 
-        full_path = os.path.join(self.base_path, relative_path)
+        # Normalize path separators for the current OS
+        normalized_path = relative_path.replace('/', os.sep).replace('\\', os.sep)
+        full_path = os.path.join(self.base_path, normalized_path)
         try:
             tile = pygame.image.load(full_path).convert_alpha()
             self.tiles[relative_path] = tile
@@ -1952,92 +1954,186 @@ class Game:
                 self.draw_text(line, sidebar_x + 20, y_offset + 10 + (i * 20), YELLOW, self.small_font)
 
     def draw_combat_overlay(self):
+        """Draw redesigned combat UI with side-by-side layout"""
+        # Dark overlay
         overlay = pygame.Surface((self.screen_width, self.screen_height))
         overlay.set_alpha(200)
         overlay.fill((0, 0, 0))
         self.screen.blit(overlay, (0, 0))
 
-        box_width = min(800, int(self.screen_width * 0.6))
-        box_height = min(600, int(self.screen_height * 0.7))
+        # Main combat box - wider for side-by-side layout
+        box_width = min(1000, int(self.screen_width * 0.75))
+        box_height = min(650, int(self.screen_height * 0.75))
         box_x = (self.screen_width - box_width) // 2
         box_y = (self.screen_height - box_height) // 2
 
         pygame.draw.rect(self.screen, (20, 20, 30), (box_x, box_y, box_width, box_height), border_radius=10)
         pygame.draw.rect(self.screen, RED, (box_x, box_y, box_width, box_height), 3, border_radius=10)
 
-        y = box_y + 20
-
-        title = f"COMBAT - {self.current_enemy.name}!"
+        # Title at top
+        title = f"COMBAT"
         title_surface = self.large_font.render(title, True, RED)
-        title_rect = title_surface.get_rect(center=(self.screen_width // 2, y + 20))
+        title_rect = title_surface.get_rect(center=(self.screen_width // 2, box_y + 30))
         self.screen.blit(title_surface, title_rect)
-        y += 70
 
-        enemy_art = self.get_enemy_art(self.current_enemy.type)
-        for i, line in enumerate(enemy_art):
-            text_surface = self.font.render(line, True, RED)
-            text_rect = text_surface.get_rect(center=(self.screen_width // 2, y + (i * 20)))
-            self.screen.blit(text_surface, text_rect)
-        y += len(enemy_art) * 20 + 30
+        # --- SIDE-BY-SIDE CHARACTER PANELS ---
+        panel_top = box_y + 80
+        panel_width = (box_width - 100) // 2
+        panel_height = 180
+        panel_gap = 60
 
-        # Enemy stats
-        self.draw_text(f"{self.current_enemy.name} (Level {self.current_enemy.level})", box_x + 40, y, RED)
-        y += 30
-        self.draw_hp_bar(box_x + 40, y, box_width - 80, 25, self.current_enemy.hp, self.current_enemy.max_hp, BRIGHT_RED)
-        self.draw_text(f"{self.current_enemy.hp}/{self.current_enemy.max_hp}", box_x + 50, y + 3, WHITE, self.small_font)
-        y += 40
+        # Player panel (left)
+        player_x = box_x + 30
+        pygame.draw.rect(self.screen, (30, 40, 50), (player_x, panel_top, panel_width, panel_height), border_radius=8)
+        pygame.draw.rect(self.screen, GREEN, (player_x, panel_top, panel_width, panel_height), 2, border_radius=8)
+
+        py = panel_top + 15
+        self.draw_text("YOUR HERO", player_x + 15, py, YELLOW, self.font)
+        py += 35
+        self.draw_text(f"{self.player.character_class.upper()} - Level {self.player.level}", player_x + 15, py, WHITE, self.small_font)
+        py += 30
+
+        # Player HP bar
+        self.draw_text("HP:", player_x + 15, py, GREEN, self.small_font)
+        py += 20
+        self.draw_hp_bar(player_x + 15, py, panel_width - 30, 28, self.player.hp, self.player.max_hp, GREEN)
+        self.draw_text(f"{self.player.hp}/{self.player.max_hp}", player_x + 25, py + 5, WHITE, self.small_font)
+        py += 40
 
         # Player stats
-        self.draw_text(f"You (Level {self.player.level})", box_x + 40, y, YELLOW)
-        y += 30
-        self.draw_hp_bar(box_x + 40, y, box_width - 80, 25, self.player.hp, self.player.max_hp, GREEN)
-        self.draw_text(f"{self.player.hp}/{self.player.max_hp}", box_x + 50, y + 3, WHITE, self.small_font)
-        y += 50
+        self.draw_text(f"ATK: {self.player.attack}  DEF: {self.player.defense}", player_x + 15, py, GRAY, self.small_font)
 
-        # --- AP ALLOCATION UI ---
+        # Enemy panel (right)
+        enemy_x = box_x + box_width - panel_width - 30
+        pygame.draw.rect(self.screen, (50, 30, 30), (enemy_x, panel_top, panel_width, panel_height), border_radius=8)
+        pygame.draw.rect(self.screen, RED, (enemy_x, panel_top, panel_width, panel_height), 2, border_radius=8)
+
+        ey = panel_top + 15
+        self.draw_text(f"{self.current_enemy.name.upper()}", enemy_x + 15, ey, RED, self.font)
+        ey += 35
+        self.draw_text(f"Level {self.current_enemy.level}", enemy_x + 15, ey, WHITE, self.small_font)
+        ey += 30
+
+        # Enemy HP bar
+        self.draw_text("HP:", enemy_x + 15, ey, BRIGHT_RED, self.small_font)
+        ey += 20
+        self.draw_hp_bar(enemy_x + 15, ey, panel_width - 30, 28, self.current_enemy.hp, self.current_enemy.max_hp, BRIGHT_RED)
+        self.draw_text(f"{self.current_enemy.hp}/{self.current_enemy.max_hp}", enemy_x + 25, ey + 5, WHITE, self.small_font)
+        ey += 40
+
+        # Enemy stats
+        self.draw_text(f"ATK: {self.current_enemy.attack}", enemy_x + 15, ey, GRAY, self.small_font)
+
+        # --- AP ALLOCATION SECTION ---
+        ap_section_y = panel_top + panel_height + 40
+
         if self.combat_phase == 'allocating':
-            # Show current AP available
-            ap_text = f"ACTION POINTS: {self.player.current_ap}"
+            # AP header with available points
+            ap_header = f"ALLOCATE ACTION POINTS"
+            header_surface = self.font.render(ap_header, True, CYAN)
+            header_rect = header_surface.get_rect(center=(self.screen_width // 2, ap_section_y))
+            self.screen.blit(header_surface, header_rect)
+
+            # Available AP display
+            ap_available_y = ap_section_y + 30
+            ap_text = f"Available: {self.player.current_ap - self.player.ap_attack - self.player.ap_defense - self.player.ap_reserve} AP"
             if self.player.reserved_ap > 0:
-                ap_text += f" (+ {self.player.reserved_ap} banked)"
-            self.draw_text(ap_text, box_x + 40, y, CYAN, self.font)
-            y += 35
+                ap_text += f"  (Banked: +{self.player.reserved_ap})"
+            ap_surface = self.small_font.render(ap_text, True, WHITE)
+            ap_rect = ap_surface.get_rect(center=(self.screen_width // 2, ap_available_y))
+            self.screen.blit(ap_surface, ap_rect)
 
-            # Attack allocation bar
-            bar_width = box_width - 80
-            self.draw_text("ATTACK:", box_x + 40, y, ORANGE)
-            y += 25
-            self.draw_ap_bar(box_x + 40, y, bar_width, 20, self.player.ap_attack, self.player.current_ap, ORANGE)
-            self.draw_text(f"{self.player.ap_attack} AP", box_x + 50, y + 2, WHITE, self.small_font)
-            y += 30
+            # AP allocation bars - larger and cleaner
+            bar_y = ap_available_y + 40
+            bar_width = box_width - 100
+            bar_x = box_x + 50
+            bar_height = 32
+            bar_spacing = 70
 
-            # Defense allocation bar
-            self.draw_text("DEFENSE:", box_x + 40, y, BLUE)
-            y += 25
-            self.draw_ap_bar(box_x + 40, y, bar_width, 20, self.player.ap_defense, self.player.current_ap, BLUE)
-            self.draw_text(f"{self.player.ap_defense} AP", box_x + 50, y + 2, WHITE, self.small_font)
-            y += 30
+            # Attack bar
+            self.draw_text("ATTACK", bar_x, bar_y, ORANGE, self.font)
+            self.draw_text("W/S", bar_x + bar_width + 15, bar_y + 8, GRAY, self.small_font)
+            self.draw_ap_bar(bar_x, bar_y + 25, bar_width, bar_height, self.player.ap_attack, self.player.current_ap, ORANGE)
+            damage_preview = int(self.player.ap_attack * self.player.attack * self.player.attack_multiplier)
+            self.draw_text(f"{self.player.ap_attack} AP ({damage_preview} DMG)", bar_x + 10, bar_y + 30, WHITE, self.small_font)
+            bar_y += bar_spacing
 
-            # Reserve allocation bar
-            self.draw_text("RESERVE:", box_x + 40, y, PURPLE)
-            y += 25
-            self.draw_ap_bar(box_x + 40, y, bar_width, 20, self.player.ap_reserve, self.player.current_ap, PURPLE)
-            self.draw_text(f"{self.player.ap_reserve} AP", box_x + 50, y + 2, WHITE, self.small_font)
-            y += 40
+            # Defense bar
+            self.draw_text("DEFENSE", bar_x, bar_y, BLUE, self.font)
+            self.draw_text("A/D", bar_x + bar_width + 15, bar_y + 8, GRAY, self.small_font)
+            self.draw_ap_bar(bar_x, bar_y + 25, bar_width, bar_height, self.player.ap_defense, self.player.current_ap, BLUE)
+            defense_preview = int(self.player.ap_defense * self.player.defense * self.player.defense_multiplier)
+            self.draw_text(f"{self.player.ap_defense} AP ({defense_preview} DEF)", bar_x + 10, bar_y + 30, WHITE, self.small_font)
+            bar_y += bar_spacing
 
-            # Controls
-            self.draw_text("W/S: Attack  |  A/D: Defense  |  Q/E: Reserve", box_x + 40, y, GRAY, self.small_font)
-            y += 20
-            self.draw_text("SPACE: Confirm & Execute Turn", box_x + 40, y, GOLD, self.small_font)
+            # Reserve bar
+            self.draw_text("RESERVE", bar_x, bar_y, PURPLE, self.font)
+            self.draw_text("Q/E", bar_x + bar_width + 15, bar_y + 8, GRAY, self.small_font)
+            self.draw_ap_bar(bar_x, bar_y + 25, bar_width, bar_height, self.player.ap_reserve, self.player.current_ap, PURPLE)
+            self.draw_text(f"{self.player.ap_reserve} AP (saved for next turn)", bar_x + 10, bar_y + 30, WHITE, self.small_font)
+            bar_y += bar_spacing + 10
 
-        # Show combat messages (resolution phase)
-        if self.combat_messages:
-            y += 30
-            for i, msg in enumerate(self.combat_messages[:6]):
-                color = YELLOW if "You" in msg or "VICTORY" in msg or "LEVEL" in msg else WHITE
+            # Confirm instruction
+            confirm_text = "Press SPACE to execute turn"
+            confirm_surface = self.font.render(confirm_text, True, GOLD)
+            confirm_rect = confirm_surface.get_rect(center=(self.screen_width // 2, bar_y + 10))
+            self.screen.blit(confirm_surface, confirm_rect)
+
+        # Show combat messages (resolution phase) - in dedicated area
+        if self.combat_messages and self.combat_phase == 'resolving':
+            # Draw a dedicated results box
+            result_box_y = panel_top + panel_height + 50
+            result_box_height = 280
+            result_box_x = box_x + 40
+            result_box_width = box_width - 80
+
+            pygame.draw.rect(self.screen, (40, 40, 60), (result_box_x, result_box_y, result_box_width, result_box_height), border_radius=8)
+            pygame.draw.rect(self.screen, CYAN, (result_box_x, result_box_y, result_box_width, result_box_height), 2, border_radius=8)
+
+            # Title
+            title_y = result_box_y + 20
+            title = "TURN RESULTS"
+            title_surface = self.font.render(title, True, CYAN)
+            title_rect = title_surface.get_rect(center=(self.screen_width // 2, title_y))
+            self.screen.blit(title_surface, title_rect)
+
+            # Messages
+            msg_y = title_y + 40
+            for msg in self.combat_messages:
                 if "---" in msg:
+                    msg_y += 10  # Add spacing for separators
                     continue
-                self.draw_text(msg, box_x + 40, y + (i * 22), color, self.small_font)
+
+                # Color coding
+                if "VICTORY" in msg or "LEVEL UP" in msg:
+                    color = GOLD
+                elif "You deal" in msg or "You blocked" in msg:
+                    color = GREEN
+                elif "deals" in msg and "damage" in msg:
+                    color = RED
+                elif "Found" in msg:
+                    color = CYAN
+                else:
+                    color = WHITE
+
+                msg_surface = self.small_font.render(msg, True, color)
+                msg_rect = msg_surface.get_rect(center=(self.screen_width // 2, msg_y))
+                self.screen.blit(msg_surface, msg_rect)
+                msg_y += 28
+
+            # Continue prompt
+            if not self.current_enemy or not self.current_enemy.is_alive() or self.player.hp <= 0:
+                prompt_y = result_box_y + result_box_height - 35
+                prompt = "Press SPACE to continue"
+                prompt_surface = self.small_font.render(prompt, True, GRAY)
+                prompt_rect = prompt_surface.get_rect(center=(self.screen_width // 2, prompt_y))
+                self.screen.blit(prompt_surface, prompt_rect)
+            else:
+                prompt_y = result_box_y + result_box_height - 35
+                prompt = "Press SPACE for next turn"
+                prompt_surface = self.small_font.render(prompt, True, GOLD)
+                prompt_rect = prompt_surface.get_rect(center=(self.screen_width // 2, prompt_y))
+                self.screen.blit(prompt_surface, prompt_rect)
 
     def draw_class_selection_screen(self):
         """Draw the character class selection screen"""
@@ -2656,8 +2752,29 @@ class Game:
 
     def handle_combat_input(self, key):
         """Handle AP allocation during combat"""
+
+        # Handle resolving phase - viewing results
+        if self.combat_phase == 'resolving':
+            if key == pygame.K_SPACE or key == pygame.K_RETURN:
+                # Check if combat is over
+                if not self.current_enemy or not self.current_enemy.is_alive():
+                    # Victory - exit combat
+                    self.combat_mode = False
+                    self.combat_messages = []
+                    return
+                elif self.player.hp <= 0:
+                    # Defeat
+                    self.game_over()
+                    return
+                else:
+                    # Continue to next turn
+                    self.combat_messages = []
+                    self.combat_phase = 'allocating'
+            return
+
+        # Handle allocation phase
         if self.combat_phase != 'allocating':
-            return  # Can only allocate during allocation phase
+            return
 
         # Controls: W/S for attack, A/D for defense, Q/E for reserve
         if key == pygame.K_w:
@@ -3014,20 +3131,20 @@ class Game:
             if self.player.exp == 0:  # Just leveled up
                 self.combat_messages.append("LEVEL UP!")
 
-            self.message_timer = 240
-            self.combat_mode = False
+            # Remove monster from room
             self.current_room.remove_monster(self.current_enemy_data)
+            # Stay in resolving phase to show results
             return
 
         if self.player.hp <= 0:
-            self.game_over()
+            # Stay in resolving phase to show defeat message
+            self.combat_messages.append("---")
+            self.combat_messages.append("DEFEAT!")
             return
 
         # Prepare for next turn
         self.player.reset_ap_for_turn()
         enemy.reset_ap_for_turn()
-        self.combat_phase = 'allocating'
-        self.message = "Allocate your Action Points!"
 
     def game_over(self):
         self.screen.fill(BLACK)
