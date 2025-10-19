@@ -8,6 +8,7 @@ import pygame
 import random
 import sys
 import os
+import json
 
 # Initialize Pygame
 pygame.init()
@@ -1164,6 +1165,9 @@ class Game:
         # Load screen images
         self.load_screen_images()
 
+        # Load and play intro music
+        self.load_music()
+
         self.player = None  # Will be created after class selection
         self.current_room = None
         self.room_number = 1
@@ -1246,6 +1250,186 @@ class Game:
         except Exception as e:
             print(f"Could not load menu background: {e}")
             self.menu_background = None
+
+    def save_game(self):
+        """Save the current game state to a JSON file"""
+        if not self.player or not self.current_room:
+            return False
+
+        try:
+            save_data = {
+                'player': {
+                    'character_class': self.player.character_class,
+                    'x': self.player.x,
+                    'y': self.player.y,
+                    'hp': self.player.hp,
+                    'max_hp': self.player.max_hp,
+                    'base_hp': self.player.base_hp,
+                    'attack': self.player.attack,
+                    'base_attack': self.player.base_attack,
+                    'defense': self.player.defense,
+                    'base_defense': self.player.base_defense,
+                    'speed_multiplier': self.player.speed_multiplier,
+                    'gold': self.player.gold,
+                    'level': self.player.level,
+                    'exp': self.player.exp,
+                    'exp_to_level': self.player.exp_to_level,
+                    'potions': self.player.potions,
+                    'kill_count': self.player.kill_count,
+                    # Save equipment
+                    'equipment': {},
+                    # Save inventory
+                    'inventory': []
+                },
+                'game': {
+                    'room_number': self.room_number
+                }
+            }
+
+            # Save equipped items
+            for slot, item in self.player.equipment.items():
+                if item:
+                    save_data['player']['equipment'][slot] = {
+                        'name': item.name,
+                        'type': item.type,
+                        'attack_bonus': item.attack_bonus,
+                        'defense_bonus': item.defense_bonus,
+                        'hp_bonus': item.hp_bonus,
+                        'sprite_path': item.sprite_path
+                    }
+                else:
+                    save_data['player']['equipment'][slot] = None
+
+            # Save inventory items
+            for item in self.player.inventory:
+                save_data['player']['inventory'].append({
+                    'name': item.name,
+                    'type': item.type,
+                    'attack_bonus': item.attack_bonus,
+                    'defense_bonus': item.defense_bonus,
+                    'hp_bonus': item.hp_bonus,
+                    'sprite_path': item.sprite_path
+                })
+
+            # Write to file
+            with open('savegame.json', 'w') as f:
+                json.dump(save_data, f, indent=2)
+
+            self.message = "Game saved!"
+            self.message_timer = 120
+            return True
+
+        except Exception as e:
+            print(f"Error saving game: {e}")
+            self.message = "Error saving game!"
+            self.message_timer = 120
+            return False
+
+    def load_game(self):
+        """Load game state from JSON file"""
+        try:
+            with open('savegame.json', 'r') as f:
+                save_data = json.load(f)
+
+            # Create player with saved class
+            player_data = save_data['player']
+            self.player = Player(player_data['character_class'])
+
+            # Restore player stats
+            self.player.x = player_data['x']
+            self.player.y = player_data['y']
+            self.player.hp = player_data['hp']
+            self.player.max_hp = player_data['max_hp']
+            self.player.base_hp = player_data['base_hp']
+            self.player.attack = player_data['attack']
+            self.player.base_attack = player_data['base_attack']
+            self.player.defense = player_data['defense']
+            self.player.base_defense = player_data['base_defense']
+            self.player.speed_multiplier = player_data['speed_multiplier']
+            self.player.gold = player_data['gold']
+            self.player.level = player_data['level']
+            self.player.exp = player_data['exp']
+            self.player.exp_to_level = player_data['exp_to_level']
+            self.player.potions = player_data['potions']
+            self.player.kill_count = player_data['kill_count']
+
+            # Clear starting equipment (we'll load saved equipment instead)
+            for slot in self.player.equipment:
+                self.player.equipment[slot] = None
+
+            # Restore equipment
+            for slot, item_data in player_data['equipment'].items():
+                if item_data:
+                    item = Item(
+                        item_data['name'],
+                        item_data['type'],
+                        item_data['attack_bonus'],
+                        item_data['defense_bonus'],
+                        item_data['hp_bonus'],
+                        item_data['sprite_path']
+                    )
+                    self.player.equipment[slot] = item
+
+            # Restore inventory
+            self.player.inventory = []
+            for item_data in player_data['inventory']:
+                item = Item(
+                    item_data['name'],
+                    item_data['type'],
+                    item_data['attack_bonus'],
+                    item_data['defense_bonus'],
+                    item_data['hp_bonus'],
+                    item_data['sprite_path']
+                )
+                self.player.inventory.append(item)
+
+            # Recalculate stats based on equipment
+            self.player.recalculate_stats()
+
+            # Restore game state
+            self.room_number = save_data['game']['room_number']
+
+            # Generate the current room
+            self.new_room()
+
+            # Place player at starting position
+            start_x, start_y = self.current_room.player_start
+            self.player.x = start_x
+            self.player.y = start_y
+
+            self.message = "Game loaded!"
+            self.message_timer = 120
+            return True
+
+        except FileNotFoundError:
+            print("No save file found")
+            return False
+        except Exception as e:
+            print(f"Error loading game: {e}")
+            return False
+
+    def save_exists(self):
+        """Check if a save file exists"""
+        return os.path.exists('savegame.json')
+
+    def load_music(self):
+        """Load and play the intro music"""
+        try:
+            # Initialize pygame mixer if not already initialized
+            pygame.mixer.init()
+
+            # Load the intro music
+            pygame.mixer.music.load("music/Forsaken_Depths_intro.wav")
+
+            # Set volume (0.0 to 1.0)
+            pygame.mixer.music.set_volume(0.5)
+
+            # Play the music on loop (-1 means loop forever)
+            pygame.mixer.music.play(-1)
+
+            print("Intro music loaded and playing")
+        except Exception as e:
+            print(f"Could not load intro music: {e}")
 
     def new_room(self):
         self.current_room = Room(self.room_width, self.room_height, self.room_number)
@@ -1523,7 +1707,7 @@ class Game:
         self.draw_text(f"Room: {self.room_number}", sidebar_x + 20, y_offset, WHITE)
 
         # Controls Section
-        y_offset = self.screen_height - 220
+        y_offset = self.screen_height - 240
         self.draw_text("CONTROLS", sidebar_x + 20, y_offset, GRAY)
         y_offset += 25
         self.draw_text("WASD / Arrows - Move", sidebar_x + 20, y_offset, GRAY, self.small_font)
@@ -1531,6 +1715,8 @@ class Game:
         self.draw_text("I - Inventory", sidebar_x + 20, y_offset, GRAY, self.small_font)
         y_offset += 20
         self.draw_text("P - Use Potion", sidebar_x + 20, y_offset, GRAY, self.small_font)
+        y_offset += 20
+        self.draw_text("S - Save Game", sidebar_x + 20, y_offset, GRAY, self.small_font)
         y_offset += 20
         self.draw_text("F11 - Fullscreen", sidebar_x + 20, y_offset, GRAY, self.small_font)
         y_offset += 20
@@ -1887,7 +2073,12 @@ class Game:
 
         # Menu options
         menu_y = self.screen_height // 2 + 100
-        options = ['Start Game', 'Options']
+
+        # Add "Continue" option if save file exists
+        if self.save_exists():
+            options = ['Continue', 'New Game', 'Options']
+        else:
+            options = ['New Game', 'Options']
 
         for i, option in enumerate(options):
             is_selected = self.main_menu_selected == i
@@ -2073,6 +2264,9 @@ class Game:
                             else:
                                 self.message = "No potions left!"
                                 self.message_timer = 120
+                        elif event.key == pygame.K_s and not (event.mod & pygame.KMOD_SHIFT):
+                            # Manual save (lowercase 's' only, not Shift+S which might be used for movement)
+                            self.save_game()
 
             if event.type == pygame.KEYUP:
                 # Remove key from held keys
@@ -2173,18 +2367,34 @@ class Game:
 
     def handle_main_menu_input(self, key):
         """Handle keyboard input in main menu"""
+        # Get number of menu options based on whether save exists
+        num_options = 3 if self.save_exists() else 2
+
         if key == pygame.K_w or key == pygame.K_UP:
-            self.main_menu_selected = (self.main_menu_selected - 1) % 2
+            self.main_menu_selected = (self.main_menu_selected - 1) % num_options
         elif key == pygame.K_s or key == pygame.K_DOWN:
-            self.main_menu_selected = (self.main_menu_selected + 1) % 2
+            self.main_menu_selected = (self.main_menu_selected + 1) % num_options
         elif key == pygame.K_RETURN or key == pygame.K_SPACE:
-            if self.main_menu_selected == 0:  # Start Game
-                self.game_state = 'class_selection'
-                self.class_selection_mode = True
-            elif self.main_menu_selected == 1:  # Options
-                # TODO: Add options screen
-                self.message = "Options coming soon!"
-                self.message_timer = 120
+            has_save = self.save_exists()
+
+            # Handle menu selection based on whether save exists
+            if has_save:
+                if self.main_menu_selected == 0:  # Continue
+                    if self.load_game():
+                        self.game_state = 'playing'
+                elif self.main_menu_selected == 1:  # New Game
+                    self.game_state = 'class_selection'
+                    self.class_selection_mode = True
+                elif self.main_menu_selected == 2:  # Options
+                    self.message = "Options coming soon!"
+                    self.message_timer = 120
+            else:
+                if self.main_menu_selected == 0:  # New Game
+                    self.game_state = 'class_selection'
+                    self.class_selection_mode = True
+                elif self.main_menu_selected == 1:  # Options
+                    self.message = "Options coming soon!"
+                    self.message_timer = 120
 
     def handle_dialogue_input(self, key):
         """Handle keyboard input in dialogue screen"""
@@ -2284,6 +2494,8 @@ class Game:
         if (new_x, new_y) == self.current_room.exit_pos:
             self.room_number += 1
             self.new_room()
+            # Auto-save when entering new room
+            self.save_game()
             return
 
         # Check for NPCs (opens dialogue)
