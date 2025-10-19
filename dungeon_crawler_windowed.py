@@ -1410,15 +1410,12 @@ class Game:
             # Restore game state
             self.room_number = save_data['game']['room_number']
 
-            # Generate the current room
+            # Generate the current room (this creates a new random layout)
             self.new_room()
 
-            # Player position was already loaded from save data (lines 1358-1361)
-            # The new_room() call resets position, so we need to restore it
-            self.player.x = player_data['x']
-            self.player.y = player_data['y']
-            self.player.display_x = float(player_data['x'])
-            self.player.display_y = float(player_data['y'])
+            # Note: new_room() places the player in a safe starting position
+            # We can't use the saved x,y coordinates because the room layout is randomly generated
+            # The player will start in the first room of the newly generated dungeon
 
             self.message = "Game loaded!"
             self.message_timer = 120
