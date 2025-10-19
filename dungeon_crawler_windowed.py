@@ -23,7 +23,7 @@ POTION = '!'
 MONSTER_SYMBOLS = ['G', 'O', 'D', 'S']  # Goblin, Orc, Dragon, Skeleton
 
 # Display settings - Will be set based on screen resolution
-CELL_SIZE = 20
+CELL_SIZE = 32
 ROOM_WIDTH = 50
 ROOM_HEIGHT = 32
 SIDEBAR_WIDTH = 350
@@ -239,6 +239,10 @@ class Player:
     def __init__(self, character_class='warrior'):
         self.x = 0
         self.y = 0
+        # Smooth movement interpolation
+        self.display_x = 0.0
+        self.display_y = 0.0
+        self.interpolation_speed = 0.3  # How fast to interpolate (0-1, higher = faster)
         self.character_class = character_class
 
         # Class-specific base stats
@@ -670,6 +674,10 @@ class Monster:
         self.home_y = 0
         self.awareness_timer = 0  # Frames until enemy starts pursuing
         self.awareness_delay = 60  # 1 second at 60 FPS
+        # Smooth movement interpolation
+        self.display_x = 0.0
+        self.display_y = 0.0
+        self.interpolation_speed = 0.25
 
         # Find stats from tier definitions and store tier
         stats = None
@@ -1338,6 +1346,8 @@ class Game:
             # Restore player stats
             self.player.x = player_data['x']
             self.player.y = player_data['y']
+            self.player.display_x = float(player_data['x'])
+            self.player.display_y = float(player_data['y'])
             self.player.hp = player_data['hp']
             self.player.max_hp = player_data['max_hp']
             self.player.base_hp = player_data['base_hp']
@@ -1396,6 +1406,8 @@ class Game:
             start_x, start_y = self.current_room.player_start
             self.player.x = start_x
             self.player.y = start_y
+            self.player.display_x = float(start_x)
+            self.player.display_y = float(start_y)
 
             self.message = "Game loaded!"
             self.message_timer = 120
@@ -1442,6 +1454,9 @@ class Game:
             # Fallback if no rooms generated
             self.player.x = 2
             self.player.y = self.current_room.height // 2
+        # Initialize display position
+        self.player.display_x = float(self.player.x)
+        self.player.display_y = float(self.player.y)
 
         # Clear enemies near player start position (safe zone)
         safe_radius = 10  # Manhattan distance
@@ -1459,6 +1474,9 @@ class Game:
             monster_data['instance'] = Monster(monster_data['type'], self.room_number)
             monster_data['instance'].home_x = monster_data['x']
             monster_data['instance'].home_y = monster_data['y']
+            # Initialize interpolated position to current position
+            monster_data['instance'].display_x = float(monster_data['x'])
+            monster_data['instance'].display_y = float(monster_data['y'])
 
         self.message = f"Entered room {self.room_number}"
         self.message_timer = 180
@@ -1533,6 +1551,7 @@ class Game:
 
     def draw_player_with_equipment(self, x, y):
         """Draw the player with layered equipment sprites"""
+        # Use float coordinates for smooth movement
         px = x * self.cell_size
         py = y * self.cell_size
 
@@ -1630,23 +1649,30 @@ class Game:
             if self.current_room.explored[my][mx]:
                 is_visible = self.current_room.visible[my][mx]
                 if is_visible:  # Only show if visible
-                    # Dim sleeping monsters
+                    # Use interpolated position for smooth movement
                     monster_instance = monster['instance']
+                    display_mx = monster_instance.display_x
+                    display_my = monster_instance.display_y
+
                     if monster_instance.state == 'sleeping':
-                        # Draw dimmed (sleeping state)
+                        # Draw dimmed (sleeping state) with interpolation
                         tile = tile_loader.get_scaled_tile(TILE_PATHS[monster['type']], self.cell_size)
                         if tile:
-                            px = mx * self.cell_size
-                            py = my * self.cell_size
+                            px = display_mx * self.cell_size
+                            py = display_my * self.cell_size
                             dimmed = tile.copy()
                             dimmed.fill((120, 120, 120, 255), special_flags=pygame.BLEND_RGBA_MULT)
                             self.screen.blit(dimmed, (px, py))
                     else:
-                        # Draw normal (active/pursuing)
-                        self.draw_tile(monster['type'], mx, my, is_visible)
+                        # Draw normal (active/pursuing) with interpolation
+                        tile = tile_loader.get_scaled_tile(TILE_PATHS[monster['type']], self.cell_size)
+                        if tile:
+                            px = display_mx * self.cell_size
+                            py = display_my * self.cell_size
+                            self.screen.blit(tile, (px, py))
 
-        # Draw player with equipment (always visible)
-        self.draw_player_with_equipment(self.player.x, self.player.y)
+        # Draw player with equipment (always visible) using interpolated position
+        self.draw_player_with_equipment(self.player.display_x, self.player.display_y)
 
     def draw_sidebar(self):
         sidebar_x = self.room_width * self.cell_size
@@ -2328,6 +2354,24 @@ class Game:
                         self.start_combat(monster_data)
                         return  # Exit immediately, only one combat at a time
 
+    def update_interpolation(self):
+        """Update smooth movement interpolation for player and monsters"""
+        if not self.player:
+            return
+
+        # Interpolate player position
+        self.player.display_x += (self.player.x - self.player.display_x) * self.player.interpolation_speed
+        self.player.display_y += (self.player.y - self.player.display_y) * self.player.interpolation_speed
+
+        # Interpolate monster positions
+        for monster_data in self.current_room.monsters:
+            monster = monster_data['instance']
+            target_x = monster_data['x']
+            target_y = monster_data['y']
+
+            monster.display_x += (target_x - monster.display_x) * monster.interpolation_speed
+            monster.display_y += (target_y - monster.display_y) * monster.interpolation_speed
+
     def handle_combat_input(self, key):
         if key == pygame.K_a:
             self.combat_round('a')
@@ -2702,6 +2746,7 @@ class Game:
                 # Normal gameplay
                 self.update_movement()  # Handle continuous movement
                 self.update_enemies()  # Update enemy AI and movement
+                self.update_interpolation()  # Update smooth movement
 
                 # Update timers
                 if self.message_timer > 0:
