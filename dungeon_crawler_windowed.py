@@ -2407,6 +2407,8 @@ class Game:
             self.player = Player(selected_class)
             self.class_selection_mode = False
             self.game_state = 'playing'
+            # Stop intro music when gameplay starts
+            pygame.mixer.music.stop()
             self.new_room()
 
     def handle_main_menu_input(self, key):
@@ -2426,6 +2428,8 @@ class Game:
                 if self.main_menu_selected == 0:  # Continue
                     if self.load_game():
                         self.game_state = 'playing'
+                        # Stop intro music when gameplay starts
+                        pygame.mixer.music.stop()
                 elif self.main_menu_selected == 1:  # New Game
                     self.game_state = 'class_selection'
                     self.class_selection_mode = True
