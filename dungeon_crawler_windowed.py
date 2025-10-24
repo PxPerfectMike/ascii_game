@@ -387,7 +387,7 @@ class Player:
             self.inventory.append(Item("Fine Shield", "shield", attack_bonus=0, defense_bonus=5, hp_bonus=15,
                                       sprite_path='player/hand_left/lshield_gold.png'))
             self.inventory.append(Item("Sturdy Helm", "helmet", attack_bonus=0, defense_bonus=3, hp_bonus=8,
-                                      sprite_path='player/head/helm_brown.png'))
+                                      sprite_path='player/head/brown_gold.png'))
 
         elif self.character_class == 'berserker':
             # Berserker: Two-handed weapon, minimal armor
@@ -594,7 +594,7 @@ EQUIPMENT_SPRITES = {
         'player/head/cap_black_1.png',  # 0: Rusty
         'player/head/cap_blue.png',  # 1: Worn
         'player/head/chain.png',  # 2: Sturdy
-        'player/head/helm_brown.png',  # 3: Fine
+        'player/head/brown_gold.png',  # 3: Fine
         'player/head/helm_plated_2.png',  # 4: Superior
         'player/head/full_gold.png',  # 5: Exceptional
         'player/head/art_dragonhelm.png'  # 6: Legendary
@@ -1933,6 +1933,17 @@ class Game:
         y_offset += 30
         self.draw_text(f"Room: {self.room_number}", sidebar_x + 20, y_offset, WHITE)
 
+        # Inventory Button
+        y_offset += 50
+        button_width = self.sidebar_width - 40
+        button_height = 45
+        button_x = sidebar_x + 20
+        button_y = y_offset
+        inv_button_rect = pygame.Rect(button_x, button_y, button_width, button_height)
+        mouse_pos = pygame.mouse.get_pos()
+        inv_hover = inv_button_rect.collidepoint(mouse_pos) and not self.combat_mode
+        self.sidebar_buttons = {'inventory': self.draw_button(button_x, button_y, button_width, button_height, "INVENTORY (I)", CYAN, inv_hover, text_color=BLACK)}
+
         # Controls Section
         y_offset = self.screen_height - 240
         self.draw_text("CONTROLS", sidebar_x + 20, y_offset, GRAY)
@@ -2044,6 +2055,9 @@ class Game:
         # --- AP ALLOCATION SECTION ---
         ap_section_y = panel_top + panel_height + 40
 
+        # Get mouse position (needed for both phases)
+        mouse_pos = pygame.mouse.get_pos()
+
         if self.combat_phase == 'allocating':
             # AP header with available points
             ap_header = f"ALLOCATE ACTION POINTS"
@@ -2069,7 +2083,6 @@ class Game:
             bar_width = box_width - 100 - buttons_width - 10
             bar_height = 32
             bar_spacing = 70
-            mouse_pos = pygame.mouse.get_pos()
 
             # Attack bar
             self.draw_text("ATTACK", bar_start_x, bar_y, ORANGE, self.font)
@@ -2127,11 +2140,14 @@ class Game:
             self.draw_text(f"{self.player.ap_reserve} AP (saved for next turn)", bar_start_x + 10, bar_y + 30, WHITE, self.small_font)
             bar_y += bar_spacing + 10
 
-            # Confirm instruction
-            confirm_text = "Press SPACE to execute turn"
-            confirm_surface = self.font.render(confirm_text, True, GOLD)
-            confirm_rect = confirm_surface.get_rect(center=(self.screen_width // 2, bar_y + 10))
-            self.screen.blit(confirm_surface, confirm_rect)
+            # Fight button
+            button_width = 280
+            button_height = 50
+            button_x = (self.screen_width - button_width) // 2
+            button_y = bar_y + 10
+            execute_rect = pygame.Rect(button_x, button_y, button_width, button_height)
+            execute_hover = execute_rect.collidepoint(mouse_pos)
+            self.combat_buttons['execute'] = self.draw_button(button_x, button_y, button_width, button_height, "Fight!", GOLD, execute_hover, text_color=BLACK)
 
         # Show combat messages (resolution phase) - in dedicated area
         if self.combat_messages and self.combat_phase == 'resolving':
@@ -2175,19 +2191,18 @@ class Game:
                 self.screen.blit(msg_surface, msg_rect)
                 msg_y += 28
 
-            # Continue prompt
+            # Continue/Next Turn button
+            button_width = 240
+            button_height = 45
+            button_x = (self.screen_width - button_width) // 2
+            button_y = result_box_y + result_box_height - 60
+            continue_rect = pygame.Rect(button_x, button_y, button_width, button_height)
+            continue_hover = continue_rect.collidepoint(mouse_pos)
+
             if not self.current_enemy or not self.current_enemy.is_alive() or self.player.hp <= 0:
-                prompt_y = result_box_y + result_box_height - 35
-                prompt = "Press SPACE to continue"
-                prompt_surface = self.small_font.render(prompt, True, GRAY)
-                prompt_rect = prompt_surface.get_rect(center=(self.screen_width // 2, prompt_y))
-                self.screen.blit(prompt_surface, prompt_rect)
+                self.combat_buttons['continue'] = self.draw_button(button_x, button_y, button_width, button_height, "CONTINUE", GRAY, continue_hover)
             else:
-                prompt_y = result_box_y + result_box_height - 35
-                prompt = "Press SPACE for next turn"
-                prompt_surface = self.small_font.render(prompt, True, GOLD)
-                prompt_rect = prompt_surface.get_rect(center=(self.screen_width // 2, prompt_y))
-                self.screen.blit(prompt_surface, prompt_rect)
+                self.combat_buttons['next_turn'] = self.draw_button(button_x, button_y, button_width, button_height, "NEXT TURN", GOLD, continue_hover)
 
     def draw_class_selection_screen(self):
         """Draw the character class selection screen"""
@@ -2328,6 +2343,15 @@ class Game:
         title_surface = self.large_font.render("INVENTORY & EQUIPMENT", True, GOLD)
         title_rect = title_surface.get_rect(center=(self.screen_width // 2, box_y + 30))
         self.screen.blit(title_surface, title_rect)
+
+        # Close button (X) in top right corner
+        close_button_size = 40
+        close_button_x = box_x + box_width - close_button_size - 15
+        close_button_y = box_y + 15
+        close_rect = pygame.Rect(close_button_x, close_button_y, close_button_size, close_button_size)
+        mouse_pos_temp = pygame.mouse.get_pos()
+        close_hover = close_rect.collidepoint(mouse_pos_temp)
+        self.inventory_buttons = {'close': self.draw_button(close_button_x, close_button_y, close_button_size, close_button_size, "X", RED, close_hover)}
 
         # Split into two columns
         left_column_x = box_x + 40
@@ -2911,7 +2935,7 @@ class Game:
             monster.display_x += (target_x - monster.display_x) * monster.interpolation_speed
             monster.display_y += (target_y - monster.display_y) * monster.interpolation_speed
 
-    def draw_button(self, x, y, width, height, text, color, hover=False):
+    def draw_button(self, x, y, width, height, text, color, hover=False, text_color=None):
         """Draw a clickable button and return its rect"""
         button_color = tuple(min(c + 30, 255) for c in color) if hover else color
         border_color = tuple(min(c + 50, 255) for c in color)
@@ -2921,7 +2945,8 @@ class Game:
         pygame.draw.rect(self.screen, border_color, rect, 2, border_radius=4)
 
         # Draw text centered
-        text_surface = self.small_font.render(text, True, WHITE)
+        final_text_color = text_color if text_color is not None else WHITE
+        text_surface = self.small_font.render(text, True, final_text_color)
         text_rect = text_surface.get_rect(center=rect.center)
         self.screen.blit(text_surface, text_rect)
 
@@ -2929,39 +2954,65 @@ class Game:
 
     def handle_combat_mouse_click(self, mouse_pos):
         """Handle mouse clicks on combat UI buttons"""
-        if self.combat_phase != 'allocating':
-            return
-
         # Check which button was clicked
         for button_name, button_rect in self.combat_buttons.items():
             if button_rect and button_rect.collidepoint(mouse_pos):
-                # Parse button name (e.g., 'attack_plus')
-                parts = button_name.split('_')
-                ap_type = parts[0]  # attack, defense, or reserve
-                action = parts[1]  # plus or minus
+                # Handle execute button
+                if button_name == 'execute' and self.combat_phase == 'allocating':
+                    # Check if all AP is allocated
+                    total = self.player.ap_attack + self.player.ap_defense + self.player.ap_reserve
+                    if total == self.player.current_ap:
+                        self.combat_phase = 'resolving'
+                        self.resolve_combat_turn()
+                    else:
+                        self.message = f"Must allocate all {self.player.current_ap} AP!"
+                        self.message_timer = 60
+                    return
 
-                # Perform the action
-                if ap_type == 'attack':
-                    if action == 'plus':
-                        if self.player.ap_attack < self.player.current_ap - self.player.ap_defense - self.player.ap_reserve:
-                            self.player.ap_attack += 1
-                    else:  # minus
-                        if self.player.ap_attack > 0:
-                            self.player.ap_attack -= 1
-                elif ap_type == 'defense':
-                    if action == 'plus':
-                        if self.player.ap_defense < self.player.current_ap - self.player.ap_attack - self.player.ap_reserve:
-                            self.player.ap_defense += 1
-                    else:  # minus
-                        if self.player.ap_defense > 0:
-                            self.player.ap_defense -= 1
-                elif ap_type == 'reserve':
-                    if action == 'plus':
-                        if self.player.ap_reserve < self.player.current_ap - self.player.ap_attack - self.player.ap_defense:
-                            self.player.ap_reserve += 1
-                    else:  # minus
-                        if self.player.ap_reserve > 0:
-                            self.player.ap_reserve -= 1
+                # Handle continue/next turn buttons
+                if button_name in ['continue', 'next_turn'] and self.combat_phase == 'resolving':
+                    if not self.current_enemy or not self.current_enemy.is_alive() or self.player.hp <= 0:
+                        # Victory or defeat - exit combat
+                        self.combat_mode = False
+                        self.combat_messages = []
+                    else:
+                        # Continue to next turn
+                        self.combat_phase = 'allocating'
+                        self.combat_messages = []
+                    return
+
+                # Handle AP allocation buttons (only in allocating phase)
+                if self.combat_phase != 'allocating':
+                    return
+
+                # Parse button name (e.g., 'attack_plus')
+                if '_' in button_name:
+                    parts = button_name.split('_')
+                    ap_type = parts[0]  # attack, defense, or reserve
+                    action = parts[1]  # plus or minus
+
+                    # Perform the action
+                    if ap_type == 'attack':
+                        if action == 'plus':
+                            if self.player.ap_attack < self.player.current_ap - self.player.ap_defense - self.player.ap_reserve:
+                                self.player.ap_attack += 1
+                        else:  # minus
+                            if self.player.ap_attack > 0:
+                                self.player.ap_attack -= 1
+                    elif ap_type == 'defense':
+                        if action == 'plus':
+                            if self.player.ap_defense < self.player.current_ap - self.player.ap_attack - self.player.ap_reserve:
+                                self.player.ap_defense += 1
+                        else:  # minus
+                            if self.player.ap_defense > 0:
+                                self.player.ap_defense -= 1
+                    elif ap_type == 'reserve':
+                        if action == 'plus':
+                            if self.player.ap_reserve < self.player.current_ap - self.player.ap_attack - self.player.ap_defense:
+                                self.player.ap_reserve += 1
+                        else:  # minus
+                            if self.player.ap_reserve > 0:
+                                self.player.ap_reserve -= 1
                 break
 
     def handle_gameplay_mouse_click(self, mouse_pos):
@@ -2969,8 +3020,19 @@ class Game:
         # Convert screen coordinates to grid coordinates
         game_area_width = self.screen_width - self.sidebar_width
 
-        # Check if click is in game area (not sidebar)
+        # Check if click is in sidebar (check for button clicks)
         if mouse_pos[0] >= game_area_width:
+            # Check sidebar buttons
+            if hasattr(self, 'sidebar_buttons'):
+                for button_name, button_rect in self.sidebar_buttons.items():
+                    if button_rect and button_rect.collidepoint(mouse_pos):
+                        if button_name == 'inventory' and not self.combat_mode:
+                            self.inventory_mode = not self.inventory_mode
+                            if self.inventory_mode:
+                                # Reset selection when opening
+                                self.selected_slot = 'helmet'
+                                self.selected_inventory_index = 0
+                                self.viewing_equipment = True
             return
 
         # Calculate grid position from mouse click
@@ -3265,6 +3327,14 @@ class Game:
 
     def handle_inventory_mouse_click(self, mouse_pos):
         """Handle mouse clicks on inventory screen"""
+        # Check close button first
+        if hasattr(self, 'inventory_buttons'):
+            for button_name, button_rect in self.inventory_buttons.items():
+                if button_rect and button_rect.collidepoint(mouse_pos):
+                    if button_name == 'close':
+                        self.inventory_mode = False
+                        return
+
         # Check equipment slots
         for slot, rect in self.equipment_rects.items():
             if rect.collidepoint(mouse_pos):
